@@ -54,7 +54,8 @@ export function advance(prev, {
   returnQ = q,
   emg,
   threshold,
-  valid
+  valid,
+  activationMs
 }) {
   if (!valid) return invalidate(prev, 'Signal lost · return to start');
   if (prev.last !== null && (at <= prev.last || at - prev.last > 350)) return invalidate(prev, 'Signal interrupted · return to start');
@@ -80,7 +81,18 @@ export function advance(prev, {
     s.neutralMs = 0;
     s.feedback = 'Follow through at your own pace';
   }
-  if (q > .28 && emg >= threshold) s.activeMs += dt;
+  // Explicit sensor-based duration takes precedence.
+  // Keep compatibility with existing engine callers.
+  const observedActivationMs =
+    activationMs === undefined
+      ? dt
+      : Number.isFinite(activationMs)
+        ? Math.max(0, Math.min(dt, activationMs))
+        : 0;
+
+  if (q > .28 && emg >= threshold) {
+    s.activeMs += observedActivationMs;
+  }
   if (s.phase === 'moving') {
     s.peakMs = q >= .72 ? s.peakMs + dt : 0;
     if (s.peakMs >= 140) {

@@ -30,7 +30,7 @@ export const row={flexDirection:'row',alignItems:'center',gap:10};
 export const panel={backgroundColor:C.surface,borderRadius:17,borderColor:C.line,borderWidth:1,padding:21,gap:14};
 export function Source({mode,link}){
  const simulated=mode==='sim',healthy=link==='Connected',paused=link==='Paused';
- const label=simulated?'Simulation':mode==='pose'?'Pose Live · EMG Sim':mode==='emg'?'Pose Sim · EMG Live':'Pose Live · EMG Live';
+ const label=simulated?'Simulation':mode==='pose'?'Pose input · EMG sim':mode==='emg'?'Pose sim · EMG input':'Pose + EMG inputs';
  const color=paused?'#78837B':simulated?'#A96836':healthy?'#39724C':'#986043';
  return <View style={{...row,gap:7}}><View style={{width:8,height:8,backgroundColor:color,borderRadius:4}}/><Txt size={13} weight="600">{label}{!simulated||paused||link==='Simulated signal loss'?' · '+link:''}</Txt></View>;
 }

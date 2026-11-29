@@ -26,6 +26,7 @@ export function useSession({
   const [notice, setNotice] = useState(null);
   const runtime = useRef({
     engine: neutral(),
+    inputEvidence: {pose:false,emg:false},
     capture: null,
     rest: [],
     elapsed: 0, motion: 0, invalid: 0, ranges: [], minimum: null, releaseAt: null, pickup: null,
@@ -120,6 +121,7 @@ export function useSession({
       invalidAttempts: r.invalid,
       meanRange: r.ranges.length ? Math.round(r.ranges.reduce((a,b) => a+b, 0) / r.ranges.length) : null,
       sensitivity: fraction,
+      inputEvidence: {...r.inputEvidence},
       analysisVersion: 1,
       repetitionAnalysis: r.repetitionAnalysis.slice()
     });
@@ -186,6 +188,9 @@ export function useSession({
       return;
     }
     if (!frame.fresh) return;
+    for (const channel of ['pose','emg']) {
+      if (frame[channel+'Timing']?.source !== 'sim') r.inputEvidence[channel]=true;
+    }
     const old = r.engine;
     if (r.clock !== null) {
       const dt = frame.at - r.clock;

@@ -64,7 +64,7 @@ export function FernActor({q=0,reps=0,jump=1,cover=false}){
     {series(6,i=>dot(x+(i<3?-1:1)*(23+6*(i%3)),254-landing*(5+5*(i%3)),2,'#EDF0CD'))}</G>}
   <G transform={`translate(${x} ${y}) scale(${cover?1.08:.88})`}>
   {leg(-15,-34+drop*.75,-33-29*extend,-1+8*extend,29,29,-1,true)}
-  <G transform={`translate(0 ${drop}) rotate(${pitch} -12 -24) scale(.9 .9)`}>  {path('M-41 -9C-51 -31 -28 -59 -8 -57C5 -58 7 -78 25 -78Q45 -80 47 -62Q62 -60 60 -47Q60 -36 37 -29Q14 -14 -10 -13Q-30 -10 -41 -9Z','#365D47')}
+  <G transform={`translate(0 ${drop}) rotate(${pitch} -12 -24) scale(.9 .9)`}>{path('M-41 -9C-51 -31 -28 -59 -8 -57C5 -58 7 -78 25 -78Q45 -80 47 -62Q62 -60 60 -47Q60 -36 37 -29Q14 -14 -10 -13Q-30 -10 -41 -9Z','#365D47')}
   {path('M-38 -12C-49 -31 -25 -55 -7 -54Q9 -55 14 -66Q24 -80 36 -70L42 -57Q61 -57 56 -46Q49 -33 33 -33Q13 -17 -9 -16Q-28 -13 -38 -12Z','#92B85E')}
   {path('M3 -44Q17 -49 25 -52Q34 -68 45 -59L53 -53Q62 -44 48 -37L29 -32L16 -20L5 -17Z','#D6D896')}
   {path('M13 -39Q34 -33 53 -46','none',{stroke:'#4E714D',strokeWidth:2.2})}

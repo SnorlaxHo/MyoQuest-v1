@@ -8,6 +8,7 @@ import {
   isNewPair,
   pairSkewMs
 } from './signalTiming.js';
+import {emptyWindow, updateWindow} from './monitor.js';
 export const emptySignal = () => ({
   at: 0,
   pose: null,
@@ -22,6 +23,7 @@ export const emptySignal = () => ({
   emgTiming: null,
   pairSkew: null,
   trace: [],
+  window: emptyWindow(),
   link: 'Offline'
 });
 export function useSignals({
@@ -56,6 +58,7 @@ export function useSignals({
       lastEmg = null,
       lastPair = null,
       filterAt = null;
+    let window = emptyWindow();
     let trace = [],
       cancel = null;
     const sources = MODES[mode];
@@ -84,7 +87,9 @@ export function useSignals({
         smooth = null;
         filterAt = null;
         trace = [...trace.slice(-69), null];
-        setFrame({ ...emptySignal(), at, trace, fresh: false, link: 'Simulated signal loss' });
+        const lost = { ...emptySignal(), at, trace, link: 'Simulated signal loss' };
+        window = updateWindow(window, lost);
+        setFrame({...lost, window});
         return;
       }
       const poseTiming = channelObservation({
@@ -153,8 +158,9 @@ export function useSignals({
 
       trace = [...trace.slice(-69), smooth];
       const state = smooth === null ? status === 'ok' ? 'invalid' : status : smooth >= (th ?? .25) ? 'active' : 'inactive';
+      window = updateWindow(window, {at, ang, value:mode==='pose' && !ang ? null : smooth, poseFresh, emgFresh, poseTiming, emgTiming});
       setFrame({
-        at,
+        window, at,
         pose,
         ang,
         value: smooth,

@@ -23,7 +23,7 @@ export default function Preparation({s,game,mode,wide,onStart}){
  {step===2?<View style={{backgroundColor:'#E7ECDE',borderRadius:10,padding:12,gap:4}}>
  <Txt weight="700">{g.joint}  {range(s.cal.rest.main,s.cal.work.main)}{game==='frog'?'   ·   Hip  '+range(s.cal.rest.hip,s.cal.work.hip):''}</Txt>
  <Txt size={14}>EMG threshold · {sensitivityName(s.fraction)} · {s.cal.threshold.toFixed(3)} relative units</Txt></View>:
- <Txt size={14} color={C.muted}>{src.emg==='sim'?'EMG input is simulated.':g.muscle+' sensor · '+(step===0?'Relax during capture. Wear the battery-powered BLE unit only after disconnecting USB and charging cables.':'Activate comfortably during capture.')}</Txt>}
+ <Txt size={14} color={C.muted}>{src.emg==='sim'?'EMG input is simulated.':g.muscle+' bridge input. Physical EMG verification is pending. Use approved, off-body test input for integration.'}</Txt>}
  {step===0&&!busy&&<><Btn variant="light" style={{alignSelf:'flex-start'}} onPress={()=>showAdvanced(!advanced)}>{advanced?'Hide advanced settings':'Advanced settings'}</Btn>
  {advanced&&<View style={{...row,flexWrap:'wrap'}}><Txt size={14}>Activation threshold</Txt>{[.25,.35,.5].map(v=><Btn key={v} variant={s.fraction===v?'mint':'light'} onPress={()=>s.setFraction(v)}>{sensitivityName(v)}</Btn>)}</View>}</>}
  {busy&&<View style={{height:6,borderRadius:3,backgroundColor:C.line,overflow:'hidden'}}><View style={{height:6,width:(s.progress*100)+'%',backgroundColor:g.dark}}/></View>}

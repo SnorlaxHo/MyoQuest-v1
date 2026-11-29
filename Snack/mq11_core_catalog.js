@@ -56,4 +56,4 @@ export const MODES = {
 };
 export const GOAL = 6;
 export const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
-export const sourceLabel = s => s === 'live' ? 'Live' : 'Simulated';
+export const sourceLabel = s => s === 'live' ? 'Bridge input' : 'Simulated';

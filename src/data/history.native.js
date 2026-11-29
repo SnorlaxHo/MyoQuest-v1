@@ -1,38 +1,39 @@
 import { File, Paths } from 'expo-file-system';
 const prefix = 'myoquest-sessions-v1';
-const location = suffix => new File(Paths.document, prefix + suffix);
-async function readable(file) {
+const location = (suffix,key) => new File(Paths.document, (key || prefix) + suffix);
+async function readable(file,key) {
   if (!file.exists) return null;
   const text = await file.text();
   try {
-    return Array.isArray(JSON.parse(text)) ? text : null;
+    const value=JSON.parse(text);
+    return (key ? Number.isInteger(value) : Array.isArray(value)) ? text : null;
   } catch {
     return null;
   }
 }
-export async function readText() {
-  const main = location('.json'),
-    backup = location('.previous.json');
-  const text = (await readable(main)) ?? (await readable(backup));
+export async function readText(key) {
+  const main = location('.json',key),
+    backup = location('.previous.json',key);
+  const text = (await readable(main,key)) ?? (await readable(backup,key));
   if (text !== null) return text;
   if (main.exists || backup.exists) throw Error('Unreadable history');
-  return '[]';
+  return key ? null : '[]';
 }
-export async function writeText(text) {
-  const temp = location('.next.json'),
-    main = location('.json'),
-    backup = location('.previous.json');
+export async function writeText(text,key) {
+  const temp = location('.next.json',key),
+    main = location('.json',key),
+    backup = location('.previous.json',key);
   if (temp.exists) temp.delete();
   temp.create();
   temp.write(text);
-  if ((await readable(temp)) !== text) throw Error('Incomplete history write');
+  if ((await readable(temp,key)) !== text) throw Error('Incomplete history write');
   if (main.exists) {
-    if ((await readable(main)) !== null) {
+    if ((await readable(main,key)) !== null) {
       if (backup.exists) backup.delete();
-      main.move(location('.previous.json'));
+      main.move(location('.previous.json',key));
     } else {
       main.delete();
     }
   }
-  temp.move(location('.json'));
+  temp.move(location('.json',key));
 }

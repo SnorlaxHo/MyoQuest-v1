@@ -1,5 +1,6 @@
 import React from 'react';
 import {View,Pressable,useWindowDimensions} from 'react-native';
+import {sources} from '../core/review';
 import World from '../art/World';
 import {C,Txt,Kicker,Heading,Icon,row} from '../ui/Kit';
 import {GAMES,MODES,GOAL} from '../core/catalog.js';
@@ -8,7 +9,7 @@ export function LogRow({item,onPress}){
  const spec=GAMES[item.game];
  return <Pressable accessibilityRole="button" accessibilityLabel={'View '+spec.name+' session'} onPress={onPress} style={({pressed})=>[{...row,flexWrap:'wrap',borderTopWidth:1,borderColor:C.line,paddingVertical:13,opacity:pressed?.65:1}]}>
  <View style={{width:42,height:42,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:spec.color}}><Icon name={item.game==='robo'?'box':'flag'}/></View>
- <View style={{flex:1,minWidth:115}}><Txt weight="700">{spec.name}</Txt><Txt size={13} color={C.muted}>{MODES[item.mode].name} · {new Date(item.date).toLocaleString()}</Txt></View>
+ <View style={{flex:1,minWidth:115}}><Txt weight="700">{spec.name}</Txt><Txt size={13} color={C.muted}>{new Date(item.date).toLocaleString()} · {MODES[item.mode].name}</Txt><Txt size={12} color={C.muted}>Pose {sources(item).pose} · EMG {sources(item).emg}</Txt></View>
  <Txt size={14}>{item.reps*100} pts  ·  {item.reps}/{GOAL} reps</Txt><Txt size={14} color={C.muted}>{duration(item.seconds)}</Txt><Icon name="arrow"/></Pressable>;
 }
 export function Lobby({select,history,open,goHistory}){

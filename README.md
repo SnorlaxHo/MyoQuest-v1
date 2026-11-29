@@ -1,4 +1,6 @@
-# MyoQuest 1.1
+# MyoQuest v1
+
+**Move. Measure. Improve.** 헬스케어 통합 내역과 최신 검증 결과는 [개발 인수인계](HANDOFF_UI_HEALTHCARE.md)에 있습니다.
 
 iPad 가로 화면에서 측면 암컬로 항구의 로봇 팔을 움직이고, 스쿼트로 연못의 개구리를 이동시키는 운동 게임입니다. 시뮬레이션은 iPad에서 독립적으로 동작합니다. 실시간 모드에서는 MacBook이 카메라와 EMG 데이터를 처리합니다.
 
@@ -41,8 +43,8 @@ Mac에서 같은 React Native UI를 웹으로 실행하려면 `npm run web`을 �
 | --- | --- | --- | --- |
 | Simulation | 생성 좌표 | 생성 포락선 | 화면 버튼 |
 | Live MediaPipe | Mac 카메라 | 관절 움직임에 연동한 생성 포락선 | 실제 운동 |
-| Live EMG | 생성 좌표 | BLE 측정 포락선 | 화면 버튼과 실제 근활성 |
-| Fully integrated | Mac 카메라 | BLE 측정 포락선 | 실제 운동과 근활성 |
+| Live EMG | 생성 좌표 | 브리지 EMG 입력 경로 | 화면 버튼과 입력 신호 |
+| Fully integrated | Mac 카메라 | 브리지 EMG 입력 경로 | 카메라 동작과 입력 신호 |
 
 각 세션은 선택한 운동과 현재 전극 위치에서 새로 보정합니다. 모드 선택은 Connections에서, WebSocket 주소 적용은 Apply address로 진행합니다. 화면과 저장 기록에 적용된 모드가 표시됩니다. 자세 패널은 관절 좌표를 렌더링하며 양 모드 모두 실시간 카메라 영상은 전송하지 않습니다.
 
@@ -68,4 +70,4 @@ Mac에서 같은 React Native UI를 웹으로 실행하려면 `npm run web`을 �
 
 최근 120개 세션의 요약을 기기에 보관합니다. 원본 영상·전체 근전도·프레임별 좌표는 기록하지 않습니다. 마지막 장치 설정을 자동 연결하지 않도록 앱을 새로 시작할 때는 Simulation으로 열립니다.
 
-**실제 장비 연결 및 메시지 형식**은 [INTEGRATION.md](docs/INTEGRATION.md)에 있습니다. **실행한 검증과 남은 실기기 점검**은 [VERIFICATION.md](docs/VERIFICATION.md)에 있습니다.
+**실제 장비 연결 및 메시지 형식**은 [INTEGRATION.md](docs/INTEGRATION.md)에 있습니다. **실행한 검증과 남은 실기기 점검**은 [최신 인수인계](HANDOFF_UI_HEALTHCARE.md)에 있습니다.

@@ -1,10 +1,12 @@
-# MyoQuest 1.1을 Expo Snack SDK 54에 적용하기
+# MyoQuest v1을 Expo Snack SDK 54에 적용하기
 
-압축을 풀면 `MyoQuest/Snack/`에 파일 27개가 있습니다. JS 모듈 23개, WAV 효과음 3개, 의존성 목록 1개입니다. 기존 프로젝트와 이름이 겹치는 두 파일은 편집기에 직접 붙여 넣습니다. Snack의 Import는 같은 이름의 파일에 숫자를 붙이므로 이 순서를 따르세요.
+압축을 풀면 `MyoQuestv1/Snack/`에 파일 38개가 있습니다. JS 모듈 34개, WAV 효과음 3개, 의존성 목록 1개입니다. 기존 프로젝트와 이름이 겹치는 두 파일은 편집기에 직접 붙여 넣습니다. Snack의 Import는 같은 이름의 파일에 숫자를 붙이므로 이 순서를 따르세요.
 
 1. [기존 MyoQuestdraft](https://snack.expo.dev/@patino2015/myoquestdraft)를 소유 계정으로 열거나 [새 SDK 54 Snack](https://snack.expo.dev/?sdkVersion=54.0.0&platform=web)을 엽니다. 하단 Expo 선택 값이 **v54.0.0**인지 확인합니다.
 2. 편집기에서 기존 **package.json**을 열어 내용 전체를 `Snack/package.json` 내용으로 교체합니다. 의존성이 준비될 때까지 기다립니다.
-3. 왼쪽 **Project → ⋮ → Import files → browse**에서 `Snack/` 폴더의 **MyoQuest11.js**와 **mq11_ 로 시작하는 모든 파일**을 함께 선택합니다. WAV 세 개도 포함합니다. **Import 25 items**를 누릅니다. 폴더 자체, 루트 프로젝트의 App.js, root package.json, node_modules는 가져오지 않습니다.
+3. 새 Snack에서는 왼쪽 **Project → ⋮ → Import files → browse**에서 `Snack/` 폴더의 **MyoQuest11.js**와 **mq11_ 로 시작하는 모든 파일**을 함께 선택합니다. WAV 세 개도 포함합니다. **Import 36 items**를 누릅니다. 폴더 자체, 루트 프로젝트의 App.js, root package.json, node_modules는 가져오지 않습니다.
+   기존 Snack을 업데이트할 때는 같은 이름의 JS 파일을 열어 내용을 교체하고, 새 이름만 Import합니다. WAV는 동일한 이름이 이미 있으면 그대로 둡니다.
+
 4. 편집기의 기존 **App.js**를 열고 내용 전체를 아래 한 줄로 교체합니다. 새 App.js를 Import하면 기존 파일이 계속 실행됩니다.
 
    ```js

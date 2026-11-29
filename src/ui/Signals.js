@@ -1,8 +1,9 @@
 import React from 'react';
+import Timeline from './Timeline';
 import {View} from 'react-native';
-import {Svg,G,Path,Circle,Line,Rect,Text as Label} from 'react-native-svg';
+import {Svg,G,Path,Circle,Line,Text as Label} from 'react-native-svg';
 import {angles,links,names} from '../core/pose.js';
-import {GAMES,MODES,sourceLabel} from '../core/catalog.js';
+import {GAMES,MODES} from '../core/catalog.js';
 import {Txt,Kicker,row} from './Kit';
 
 const pale='#EBEBD0',soft='#C0CFC3',lime='#DDE994',panel='#233D35';
@@ -38,17 +39,6 @@ export function Skeleton({pose,game,cal}){
  {visible.map(k=><Circle key={k} cx={map(k).x} cy={map(k).y} r={hot.includes(k)?4:2.8} fill={hot.includes(k)?pale:soft} stroke={panel} strokeWidth="1"/>)}
  {ang&&(game==='robo'?arc('shoulder','elbow','wrist','main'):<G>{arc('hip','knee','ankle','main')}{arc('shoulder','hip','knee','hip')}</G>)}</Svg>;
 }
-function Trace({values,threshold}){
- const y=v=>75-v*68, thresholdY=y(threshold??1);
- let lift=true;
- const offset=70-values.length;
- const d=values.map((v,i)=>{if(v===null){lift=true;return '';}const cmd=lift?'M':'L';lift=false;return cmd+((i+offset)*260/69).toFixed(1)+' '+y(v).toFixed(1);}).join(' ');
- return <Svg width="100%" height={82} viewBox="0 0 260 82" preserveAspectRatio="none">
- {threshold!=null&&<Rect x="0" y="0" width="260" height={thresholdY} fill="#324D3E"/>}
- {[7,41,75].map(h=><Line key={h} x1="0" x2="260" y1={h} y2={h} stroke="#4A6054"/>)}
- {threshold!=null&&<Line x1="0" x2="260" y1={thresholdY} y2={thresholdY} stroke="#E7BD87" strokeDasharray="4 4"/>}
- {d.trim()!==''&&<Path d={d} fill="none" stroke={lime} strokeWidth="2"/>}</Svg>;
-}
 export function angleSummary(frame,game){
  const a=frame.ang;
  return GAMES[game].joint+' '+(a?Math.round(a.main)+'°':'—')+(game==='frog'?'  ·  Hip '+(a?Math.round(a.hip)+'°':'—'):'');
@@ -56,11 +46,11 @@ export function angleSummary(frame,game){
 export default function Signals({frame,game,mode,cal}){
  const spec=GAMES[game],src=MODES[mode];
  return <View style={{borderRadius:15,backgroundColor:panel,padding:15,gap:7}}>
- <View style={{...row,justifyContent:'space-between',flexWrap:'wrap'}}><Kicker color={soft}>{sourceLabel(src.pose)} pose</Kicker><Txt size={16} weight="700" color={pale}>{angleSummary(frame,game)}</Txt></View>
+ <View style={{...row,justifyContent:'space-between',flexWrap:'wrap'}}><Kicker color={soft}>{src.pose==='sim'?'Simulated':'Bridge input'} pose</Kicker><Txt size={16} weight="700" color={pale}>{angleSummary(frame,game)}</Txt></View>
  <View style={{height:155,justifyContent:'center',alignItems:'center'}}>{frame.ang?<Skeleton pose={frame.pose} game={game} cal={cal}/>:<Txt color={soft}>Awaiting side view</Txt>}</View>
  <View style={{height:1,backgroundColor:'#546C5D'}}/>
- <View style={{...row,flexWrap:'wrap',justifyContent:'space-between'}}><Kicker color={soft}>{spec.muscle} · {sourceLabel(src.emg)} EMG</Kicker><Status state={frame.state}/></View>
- <Trace values={frame.trace} threshold={cal?.threshold}/>
- <Txt color={soft} size={12}>3.5 s window · relative sensor units{cal?' · dashed threshold':''}</Txt>
+ <View style={{...row,flexWrap:'wrap',justifyContent:'space-between'}}><Kicker color={soft}>{spec.muscle} · {src.emg==='sim'?'Simulated':'Bridge input'} EMG</Kicker><Status state={frame.state}/></View>
+ <Timeline {...{frame,game,cal}}/>
+
  </View>;
 }

@@ -12,9 +12,9 @@ import Preparation from './Preparation';
 export function GameField({s,game,mode,wide,height,expanded,setExpanded}){
  const g=GAMES[game],blocked=s.paused||!s.frame.valid,returning=s.state.phase==='return';
  const phase=blocked?(s.paused?'Paused':'Signal lost'):s.leap<1?g.done:returning?(game==='robo'?'Extend arm':'Stand tall'):s.state.phase==='reset'?'Start position':game==='robo'?'Curl':'Crouch';
- const monitor=<Signals frame={s.frame} {...{game,mode}} cal={s.cal}/>;
- return <View style={{gap:8}}>
- <View style={{borderRadius:16,overflow:'hidden',backgroundColor:game==='robo'?'#ECC394':'#C2D7B9',height}}>
+ const side=expanded && wide;
+ return <View style={{gap:10,flexDirection:side?'row':'column',alignItems:side?'stretch':undefined}}>
+ <View style={{borderRadius:16,overflow:'hidden',flex:side?1:undefined,backgroundColor:game==='robo'?'#ECC394':'#C2D7B9',height}}>
  <World {...{game}} q={s.q} reps={s.state.reps} jump={s.leap} release={s.release} releaseQ={s.releaseQ}/>
  <View pointerEvents="none" style={{position:'absolute',top:wide?15:8,left:wide?18:9,borderRadius:13,backgroundColor:'#FFFAEA',paddingVertical:wide?9:5,paddingHorizontal:wide?17:9,gap:1}}>
  <Kicker color={g.dark}>{g.place}</Kicker><Txt weight="800" size={wide?49:26} style={{letterSpacing:-2}}>{s.state.reps} / {GOAL}</Txt>
@@ -22,14 +22,14 @@ export function GameField({s,game,mode,wide,height,expanded,setExpanded}){
  <View style={{position:'absolute',top:wide?15:8,right:wide?16:8,alignItems:'flex-end',maxWidth:wide?320:'60%',gap:4}}>
  <Btn variant="light" label={expanded?'Collapse signal monitor':'Expand signal monitor'} onPress={()=>setExpanded(!expanded)} style={{paddingHorizontal:10}}>{expanded?'Hide signals':angleSummary(s.frame,game)+'   ＋'}</Btn>
  {!expanded&&<Status state={s.frame.state}/>}
- {expanded&&wide&&height>=462&&monitor}</View>
+ </View>
  <View style={{position:'absolute',left:0,right:0,bottom:0,backgroundColor:'rgba(31,52,44,.94)',paddingHorizontal:wide?20:10,paddingVertical:wide?10:6,...row,justifyContent:'space-between'}}>
  <Txt weight="800" size={wide?32:21} color="#FFF7DF">{phase}</Txt>
  <View style={{...row,gap:4}}>{Array.from({length:GOAL},(_,i)=><View key={i} style={{width:wide?20:10,height:7,borderRadius:4,backgroundColor:i<s.state.reps?'#E1EA9B':'#697B6C'}}/>)}</View></View>
  {(!s.paused&&s.notice||blocked||s.leap<1)&&<View pointerEvents="none" style={{position:'absolute',left:'4%',right:'4%',bottom:wide?69:42,alignItems:'center'}}>
  <View style={{paddingVertical:7,paddingHorizontal:14,maxWidth:'98%',borderRadius:10,backgroundColor:s.paused?'#F4F1E4':s.notice||!s.frame.valid?'#FFE0AD':'#E3EBAF'}}>
  <Txt accessibilityLiveRegion="polite" size={wide?21:15} weight="700">{s.paused?'Resume at your starting position':s.notice?'!  '+s.notice.message:!s.frame.valid?s.frame.link+' · check pose and EMG':'+100  ·  '+g.done}</Txt></View></View>}
- </View>{expanded&&(!wide||height<462)&&monitor}</View>;
+ </View>{side&&<View style={{width:285}}><Signals frame={s.frame} {...{game,mode}} cal={s.cal}/></View>}</View>;
 }
 export default function Session({game,mode,url,onFinish,onBack,onLink}){
  const s=useSession({game,mode,url,onFinish}),g=GAMES[game],play=s.stage==='play';
@@ -60,6 +60,7 @@ export default function Session({game,mode,url,onFinish,onBack,onLink}){
  {mode==='sim'&&<Btn variant={tools?'mint':'light'} onPress={()=>showTools(!tools)}>Simulator</Btn>}
  <Btn variant="light" disabled={s.state.reps===GOAL} onPress={requestEnd}>End session</Btn></View></View>
  {tools&&mode==='sim'&&<View style={{...row,flexWrap:'wrap'}}><Kicker>Simulated inputs</Kicker>{[['normal','Normal'],['weak','Weak EMG'],['lost','Drop signal']].map(([v,label])=><Btn key={v} variant={s.fault===v?'mint':'light'} onPress={()=>{s.setFault(v);s.setTarget(0);}}>{label}</Btn>)}</View>}
+ {expanded&&!wide&&<Signals frame={s.frame} {...{game,mode}} cal={s.cal}/>}
  </>:<Preparation {...{s,game,mode,wide}} onStart={s.start}/>}
  <Modal visible={confirm} transparent animationType="fade" onRequestClose={cancelEnd}>
  <View style={{flex:1,alignItems:'center',justifyContent:'center',padding:22,backgroundColor:'rgba(20,39,34,.72)'}}>

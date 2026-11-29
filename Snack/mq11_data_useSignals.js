@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { clamp, MODES } from './mq11_core_catalog';
 import { angles, simPose } from './mq11_core_pose';
 import { connect } from './mq11_data_bridge';
+import {
+  channelObservation,
+  isNewObservation,
+  isNewPair,
+  pairSkewMs
+} from './mq11_data_signalTiming';
+import {emptyWindow, updateWindow} from './mq11_data_monitor';
 export const emptySignal = () => ({
   at: 0,
   pose: null,
@@ -9,7 +16,14 @@ export const emptySignal = () => ({
   value: null,
   state: 'disconnected',
   valid: false,
+  fresh: false,
+  poseFresh: false,
+  emgFresh: false,
+  poseTiming: null,
+  emgTiming: null,
+  pairSkew: null,
   trace: [],
+  window: emptyWindow(),
   link: 'Offline'
 });
 export function useSignals({
@@ -39,16 +53,23 @@ export function useSignals({
       q = 0,
       smooth = null,
       lastUpdate = performance.now(),
-      lastSeq = -1,
+      packetReceivedAt = null,
+      lastPose = null,
+      lastEmg = null,
+      lastPair = null,
       filterAt = null;
+    let window = emptyWindow();
     let trace = [],
       cancel = null;
     const sources = MODES[mode];
     if (mode !== 'sim') cancel = connect(url, (status, d) => {
       link = status;
       packet = d;
+      packetReceivedAt = d ? performance.now() : null;
       if (!d) {
-        lastSeq = -1;
+        lastPose = null;
+        lastEmg = null;
+        lastPair = null;
         smooth = null;
         filterAt = null;
       }
@@ -66,34 +87,91 @@ export function useSignals({
         smooth = null;
         filterAt = null;
         trace = [...trace.slice(-69), null];
-        setFrame({ ...emptySignal(), at, trace, fresh: false, link: 'Simulated signal loss' });
+        const lost = { ...emptySignal(), at, trace, link: 'Simulated signal loss' };
+        window = updateWindow(window, lost);
+        setFrame({...lost, window});
         return;
       }
-      const pose = sources.pose === 'sim' ? simPose(game, q) : packet?.pose;
+      const poseTiming = channelObservation({
+        packet,
+        channel: 'pose',
+        receivedAt: packetReceivedAt,
+        now: at,
+        simulated: sources.pose === 'sim'
+      });
+
+      const emgTiming = channelObservation({
+        packet,
+        channel: 'emg',
+        receivedAt: packetReceivedAt,
+        now: at,
+        simulated: sources.emg === 'sim'
+      });
+
+      const poseFresh =
+        isNewObservation(poseTiming, lastPose);
+
+      const emgFresh =
+        isNewObservation(emgTiming, lastEmg);
+
+      if (poseFresh) lastPose = poseTiming;
+      if (emgFresh) lastEmg = emgTiming;
+
+      const pose = poseTiming
+        ? sources.pose === 'sim'
+          ? simPose(game, q)
+          : packet?.pose
+        : null;
       const ang = angles(pose, game);
       const proxy = sources.pose === 'sim' ? q : ang ? clamp((175 - ang.main) / 75) : 0;
       const value = sources.emg === 'sim' ? .065 + .68 * (mode === 'sim' && c.fault === 'weak' ? 0 : proxy) + .012 * Math.sin(at * .028) : packet?.emg.value;
       const status = sources.emg === 'sim' ? 'ok' : packet?.emg.status ?? 'disconnected';
-      const fresh = mode === 'sim' || packet && packet.seq !== lastSeq;
-      if (packet) lastSeq = packet.seq;
-      if (status !== 'ok' || !Number.isFinite(value)) {
+      if (!emgTiming ||
+          status !== 'ok' ||
+          !Number.isFinite(value)) {
         smooth = null;
         filterAt = null;
-      } else if (fresh) {
-        const elapsed = filterAt === null ? 0 : Math.max(0, at - filterAt);
+      } else if (emgFresh) {
+        const elapsed = filterAt === null
+          ? 0
+          : Math.max(0, emgTiming.tMs - filterAt);
         smooth = smooth === null ? value : smooth + (1 - Math.exp(-elapsed / 100)) * (value - smooth);
-        filterAt = at;
+        filterAt = emgTiming.tMs;
       }
+
+      const valid = !!(
+        ang &&
+        smooth !== null &&
+        poseTiming &&
+        emgTiming
+      );
+
+      const fresh = valid &&
+        isNewPair(poseTiming, emgTiming, lastPair);
+
+      if (fresh) {
+        lastPair = {
+          pose: poseTiming,
+          emg: emgTiming
+        };
+      }
+
       trace = [...trace.slice(-69), smooth];
       const state = smooth === null ? status === 'ok' ? 'invalid' : status : smooth >= (th ?? .25) ? 'active' : 'inactive';
+      window = updateWindow(window, {at, ang, value:mode==='pose' && !ang ? null : smooth, poseFresh, emgFresh, poseTiming, emgTiming});
       setFrame({
-        at,
+        window, at,
         pose,
         ang,
         value: smooth,
         state,
-        valid: !!(ang && smooth !== null && (mode === 'sim' || packet)),
+        valid,
         fresh,
+        poseFresh,
+        emgFresh,
+        poseTiming,
+        emgTiming,
+        pairSkew: pairSkewMs(poseTiming, emgTiming),
         trace,
         link
       });

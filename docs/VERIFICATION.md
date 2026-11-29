@@ -1,3 +1,5 @@
+> 이 문서는 이전 버전의 검증 기록입니다. 이번 소프트웨어 통합 검증은 [HANDOFF_UI_HEALTHCARE.md](../HANDOFF_UI_HEALTHCARE.md)에 있습니다.
+
 # MyoQuest 1.1 verification · 23 November 2026
 
 ## Executed
