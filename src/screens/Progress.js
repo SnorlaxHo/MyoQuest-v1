@@ -28,8 +28,8 @@ function Goal({count,storageKey}) {
     {goal!==null&&<Meter value={count} max={goal} color={C.ink}/>}
     {!!message&&<Txt color="#923D27">{message}</Txt>}</View>;
 }
-export default function Progress({history,start,open}){
-  const [game,setGame]=useState(history[0]?.game??'robo'),[mode,setMode]=useState(history[0]?.mode??'pose');
+export default function Progress({history,start,open,initialMode='sim'}){
+  const [game,setGame]=useState(history[0]?.game??'robo'),[mode,setMode]=useState(history[0]?.mode??initialMode);
   const now=Date.now(),{all,weekly,weekReps,seconds,totalReps}=progress(history,mode,game,now),g=GAMES[game];
   const trends=all.slice(0,6).map(s=>({s,a:review(s)}));
   return <View style={{gap:15}}>

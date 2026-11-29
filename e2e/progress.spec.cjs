@@ -12,6 +12,14 @@ test('Health progress dashboard opens successfully', async ({
 
   await page.goto('/');
 
+  await expect(
+    page.getByRole('tablist')
+  ).toBeVisible();
+
+  await expect(
+    page.getByRole('tab', { name: 'Arcade', exact: true })
+  ).toHaveAttribute('aria-selected', 'true');
+
   await page.getByRole('tab', {
     name: 'Progress',
     exact: true
@@ -27,6 +35,25 @@ test('Health progress dashboard opens successfully', async ({
   await expect(
     page.getByRole('heading', { level: 1 })
   ).toBeVisible();
+
+  await expect(
+    page.getByRole('tab', { name: 'Progress', exact: true })
+  ).toHaveAttribute('aria-selected', 'true');
+
+  await expect(
+    page.getByRole('tab', { name: 'Arcade', exact: true })
+  ).toHaveAttribute('aria-selected', 'false');
+
+  await expect(
+    page.getByRole('heading', { name: 'Your progress.', exact: true })
+  ).toBeVisible();
+
+  await expect(
+    page.getByText('Pose simulated · EMG simulated', { exact: true })
+  ).toBeVisible();
+
+  console.log('[PASS] Navigation accessibility');
+  console.log('[PASS] Default progress mode matches app mode');
 
   console.log('\n=== PROGRESS DASHBOARD ===\n');
   console.log(await page.locator('body').innerText());
