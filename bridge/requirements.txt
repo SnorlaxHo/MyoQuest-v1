@@ -1,3 +1,5 @@
 mediapipe==0.10.33
 opencv-contrib-python==4.13.0.92
 bleak>=1.0,<3
+
+pyserial==3.5

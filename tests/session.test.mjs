@@ -111,3 +111,222 @@ for (const game of ['robo','frog']) test(game+' QA scenarios preserve score, tim
   assert.ok(result.meanRange>50);assert.ok(result.movementSeconds>0&&result.seconds>result.movementSeconds+2);
  }finally{await change(()=>root.unmount());}
 });
+
+// Independent sensor timing integration tests.
+// All observations are synthetic test fixtures.
+
+for (const game of ['robo', 'frog']) {
+  test(game + ' timed multimodal session validation', async t => {
+
+    const { simPose } = await import('../src/core/pose.js');
+
+    let now = 1000;
+    let id = 0;
+    let current;
+    let socket;
+    let seq = 0;
+    let liveQ = 0;
+
+    let poseSeq = 0;
+    let emgSeq = 0;
+    let poseTime = now;
+    let emgTime = now;
+
+    let freezePose = false;
+    let freezeEmg = false;
+    let skew = 0;
+
+    const timers = new Map();
+
+    t.mock.method(
+      performance, 'now', () => now
+    );
+
+    t.mock.method(
+      globalThis, 'setInterval',
+      (fn, period) => {
+        timers.set(++id, { fn, period });
+        return id;
+      }
+    );
+
+    t.mock.method(
+      globalThis, 'clearInterval',
+      key => timers.delete(key)
+    );
+
+    const original = globalThis.WebSocket;
+
+    class FixtureSocket {
+      constructor() {
+        socket = this;
+      }
+
+      close() {
+        this.onclose?.();
+      }
+    }
+
+    globalThis.WebSocket = FixtureSocket;
+
+    async function tick(n) {
+      for (let i = 0; i < n; i++) {
+        now += 50;
+
+        if (!freezePose) {
+          poseSeq++;
+          poseTime = now - skew;
+        }
+
+        if (!freezeEmg) {
+          emgSeq++;
+          emgTime = now;
+        }
+
+        socket.onmessage({
+          data: JSON.stringify({
+            v: 1,
+            origin: 'acquisition',
+            seq: ++seq,
+            t: now,
+            pose: simPose(game, liveQ),
+            emg: {
+              status: 'ok',
+              value: .06 + liveQ * .66
+            },
+            timing: {
+              pose: {
+                seq: poseSeq,
+                t_ms: poseTime,
+                age_ms: now - poseTime
+              },
+              emg: {
+                seq: emgSeq,
+                t_ms: emgTime,
+                age_ms: now - emgTime
+              }
+            }
+          })
+        });
+
+        await act(async () => {
+          for (const { fn, period }
+            of [...timers.values()]) {
+            if (now % period === 0) fn();
+          }
+        });
+      }
+    }
+
+    function Model() {
+      current = useSession({
+        game,
+        mode: 'full',
+        url: 'ws://fixture',
+        onFinish: () => {}
+      });
+
+      return null;
+    }
+
+    const root = createRoot(host);
+
+    try {
+      await act(async () =>
+        root.render(React.createElement(Model))
+      );
+
+      socket.onopen();
+      await tick(4);
+
+      // 1. Calibration
+      await act(async () => current.capture());
+      await tick(46);
+      assert.equal(current.stage, 'work');
+
+      liveQ = 1;
+      await act(async () => current.capture());
+      await tick(46);
+      assert.equal(current.stage, 'ready');
+
+      // 2. Begin movement
+      liveQ = 0;
+      await act(async () => current.start());
+      await tick(25);
+
+      liveQ = 1;
+      await tick(24);
+
+      assert.equal(current.state.phase, 'return');
+      assert.ok(current.state.activeMs > 0);
+
+      // 3. Repeated EMG sample
+      let activeBefore = current.state.activeMs;
+
+      freezeEmg = true;
+      await tick(3);
+
+      assert.equal(current.frame.emgFresh, false);
+      assert.equal(current.frame.fresh, false);
+      assert.equal(current.state.activeMs, activeBefore);
+
+      freezeEmg = false;
+      await tick(3);
+
+      // 4. Repeated pose sample
+      activeBefore = current.state.activeMs;
+
+      freezePose = true;
+      await tick(3);
+
+      assert.equal(current.frame.poseFresh, false);
+      assert.equal(current.frame.fresh, false);
+      assert.equal(current.state.activeMs, activeBefore);
+
+      // 5. Expired sensor sample
+      await tick(8);
+
+      assert.equal(current.frame.valid, false);
+      assert.equal(current.state.phase, 'reset');
+      assert.equal(current.state.reps, 0);
+
+      // 6. Recover both channels
+      freezePose = false;
+      liveQ = 0;
+      await tick(30);
+
+      assert.equal(current.frame.valid, true);
+
+      // 7. Excessive sensor time difference
+      skew = 200;
+      await tick(12);
+
+      liveQ = 1;
+      await tick(24);
+
+      assert.equal(current.frame.pairSkew, 200);
+      assert.equal(current.state.activeMs, 0);
+
+      liveQ = 0;
+      await tick(30);
+
+      assert.equal(current.state.reps, 0);
+
+      // 8. Restore timing and complete a valid rep
+      skew = 0;
+      await tick(25);
+
+      liveQ = 1;
+      await tick(24);
+
+      liveQ = 0;
+      await tick(30);
+
+      assert.equal(current.state.reps, 1);
+
+    } finally {
+      await act(async () => root.unmount());
+      globalThis.WebSocket = original;
+    }
+  });
+}

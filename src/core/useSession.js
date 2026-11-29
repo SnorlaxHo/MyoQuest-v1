@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GOAL } from './catalog.js';
 import { neutral, advance, invalidate, profile, travel } from './engine.js';
 import { useSignals } from '../data/useSignals.js';
+import { activationIntervalMs } from './activation.js';
 export function useSession({
   game,
   mode,
@@ -26,6 +27,7 @@ export function useSession({
     rest: [],
     elapsed: 0, motion: 0, invalid: 0, ranges: [], minimum: null, releaseAt: null, pickup: null,
     clock: null,
+    activationPrevious: null,
     jumpAt: null,
     ended: false
   });
@@ -60,6 +62,7 @@ export function useSession({
     r.releaseAt = null;
     setTarget(0);
     r.clock = null;
+    r.activationPrevious = null;
     r.engine = invalidate(r.engine, 'Return to start to resume');
     setState(r.engine);
   }
@@ -79,6 +82,7 @@ export function useSession({
     if (!cal || !frame.valid || r.ended) return;
     r.engine = neutral();
     r.clock = null;
+    r.activationPrevious = null;
     r.elapsed = 0;
     setTarget(0);
     setState(r.engine);
@@ -157,6 +161,7 @@ export function useSession({
     if (!frame.valid) {
       if (r.engine.feedback !== 'Signal lost · return to start') warn(frame.at, 'Signal lost · return to start', attempted);
       r.clock = null;
+      r.activationPrevious = null;
       r.engine = invalidate(r.engine, 'Signal lost · return to start');
       setState(r.engine);
       return;
@@ -168,14 +173,34 @@ export function useSession({
       if (dt > 0 && dt <= 350) { r.elapsed += dt; if (attempted) r.motion += dt; }
     }
     r.clock = frame.at;
+    const activationSample = {
+      at: frame.at,
+      q,
+      emg: frame.value,
+      poseTiming: frame.poseTiming,
+      emgTiming: frame.emgTiming
+    };
+
+    const activationMs = activationIntervalMs(
+      r.activationPrevious,
+      activationSample,
+      cal.threshold
+    );
+
     r.engine = advance(old, {
       at: frame.at,
       q,
       returnQ: travel(frame.ang, cal, true),
       emg: frame.value,
       threshold: cal.threshold,
-      valid: true
+      valid: true,
+      activationMs
     });
+
+    r.activationPrevious =
+      ['moving', 'return'].includes(r.engine.phase)
+        ? activationSample
+        : null;
     if (r.engine.phase === 'moving' && old.phase === 'ready') r.minimum = frame.ang.main;
     if (attempted || r.engine.phase === 'moving') r.minimum = Math.min(r.minimum ?? frame.ang.main, frame.ang.main);
     if (r.engine.phase === 'return' && old.phase !== 'return') { r.releaseAt = frame.at; r.pickup = q; }
@@ -208,6 +233,7 @@ export function useSession({
     resume: () => {
       setPaused(false);
       r.clock = null;
+      r.activationPrevious = null;
     },
     state,
     seconds,

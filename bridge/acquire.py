@@ -38,19 +38,60 @@ class Channels:
     def __init__(self):
         self.lock = threading.Lock()
         self.samples = {}
+        self.sequences = {}
 
     def put(self, key, value, timestamp=None):
         with self.lock:
-            self.samples[key] = (time.monotonic() if timestamp is None else timestamp, value)
+            at = time.monotonic() if timestamp is None else timestamp
+
+            sample_seq = self.sequences.get(key, -1) + 1
+            self.sequences[key] = sample_seq
+
+            self.samples[key] = (at, value, sample_seq)
 
     def packet(self, seq):
         with self.lock:
             now = time.monotonic()
+
             def latest(key, fallback):
-                at, value = self.samples.get(key, (float("-inf"), fallback))
-                return value if now - at <= .30 else fallback
-            return {"v": 1, "origin": "acquisition", "seq": seq, "t": round(now * 1000), "pose": latest("pose", None),
-                    "emg": latest("emg", {"status": "disconnected"})}
+                sample = self.samples.get(key)
+
+                if sample is None:
+                    return fallback, None
+
+                at, value, sample_seq = sample
+                age = now - at
+
+                if age < 0 or age > 0.30:
+                    return fallback, None
+
+                timing = {
+                    "seq": sample_seq,
+                    "t_ms": round(at * 1000),
+                    "age_ms": round(age * 1000),
+                }
+
+                return value, timing
+
+            pose, pose_timing = latest("pose", None)
+
+            emg, emg_timing = latest(
+                "emg",
+                {"status": "disconnected"}
+            )
+
+            return {
+                "v": 1,
+                "origin": "acquisition",
+                "seq": seq,
+                "t": round(now * 1000),
+                "pose": pose,
+                "emg": emg,
+                "timing": {
+                    "pose": pose_timing,
+                    "emg": emg_timing,
+                },
+            }
 
 
 def camera(args, channels, stopped):
@@ -105,6 +146,43 @@ async def bluetooth(args, channels):
         await asyncio.sleep(1.5)
 
 
+def serial_observation(sample):
+    """Keep diagnostic Serial data separate from physical EMG."""
+    if sample is None:
+        return {"status": "disconnected"}
+
+    return {
+        "status": "invalid",
+        "source": sample["source"],
+        "transport": "serial",
+        "sample_seq": sample["seq"],
+        "device_t_ms": sample["device_t_ms"],
+        "adc": sample["adc"],
+        "adc_fraction": sample["adc_fraction"],
+    }
+
+
+def serial_worker(args, channels, stopped):
+    try:
+        from serial_receiver import receive_serial
+
+        def on_sample(sample, timestamp):
+            observation = serial_observation(sample)
+            observation["received_t_ms"] = round(timestamp * 1000)
+            channels.put("emg", observation, timestamp)
+
+        receive_serial(
+            args.serial_port,
+            on_sample,
+            stopped,
+            baudrate=args.serial_baud,
+        )
+
+    except Exception as error:
+        print("Serial:", error, file=sys.stderr)
+        channels.put("emg", {"status": "disconnected"})
+
+
 async def run(args):
     channels, stopped = Channels(), threading.Event()
     def worker():
@@ -114,6 +192,13 @@ async def run(args):
             print("Camera:", error, file=sys.stderr)
     if args.model:
         threading.Thread(target=worker, daemon=True).start()
+    if args.serial_port:
+        threading.Thread(
+            target=serial_worker,
+            args=(args, channels, stopped),
+            daemon=True,
+        ).start()
+
     ble = asyncio.create_task(bluetooth(args, channels)) if args.ble else None
     try:
         seq = 0
@@ -136,7 +221,18 @@ if __name__ == "__main__":
     parser.add_argument("--model", help="Enable camera with a local pose_landmarker_lite.task")
     parser.add_argument("--camera", type=int, default=0)
     parser.add_argument("--side", choices=SIDES, default="left", help="Anatomical side facing the camera")
-    parser.add_argument("--ble", action="store_true", help="Enable BLE envelope notifications")
+    emg_input = parser.add_mutually_exclusive_group()
+    emg_input.add_argument(
+        "--ble", action="store_true",
+        help="Enable BLE envelope notifications"
+    )
+    emg_input.add_argument(
+        "--serial-port",
+        help="Arduino Uno diagnostic Serial port"
+    )
+    parser.add_argument(
+        "--serial-baud", type=int, default=115200
+    )
     parser.add_argument("--ble-id", help="Optional macOS peripheral UUID to select one device")
     try:
         asyncio.run(run(parser.parse_args()))
