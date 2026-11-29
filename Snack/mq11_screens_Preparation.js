@@ -1,0 +1,34 @@
+import React,{useState} from 'react';
+import {View} from 'react-native';
+import {GAMES,MODES} from './mq11_core_catalog';
+import {simPose} from './mq11_core_pose';
+import Signals,{Skeleton} from './mq11_ui_Signals';
+import {C,Btn,Txt,Kicker,row,panel} from './mq11_ui_Kit';
+import World from './mq11_art_World';
+const steps=['Start pose','Movement','Ready'];
+export function sensitivityName(f){return f===.25?'Low':f===.5?'High':'Standard';}
+export default function Preparation({s,game,mode,wide,onStart}){
+ const g=GAMES[game],src=MODES[mode],step=['rest','work','ready'].indexOf(s.stage);
+ const [advanced,showAdvanced]=useState(false),busy=s.progress>0;
+ const range=(a,b)=>Math.round(a)+'° → '+Math.round(b)+'°';
+ return <View style={{flexDirection:wide?'row':'column',gap:14,alignItems:wide?'flex-start':'stretch'}}>
+ <View style={{...panel,flex:wide?1.45:undefined,gap:13}}>
+ <View style={{...row,alignItems:'stretch',backgroundColor:game==='robo'?'#ECC394':'#C2D7B9',borderRadius:10,overflow:'hidden'}}>
+ <View style={{height:132,flex:1.7}}><World game={game} q={step===1?.96:0}/></View>
+ <View style={{backgroundColor:'#29443A',width:'30%',padding:6,alignItems:'center'}}><Kicker color="#DBE9C8">Pose guide</Kicker><View style={{width:'100%',height:99}}><Skeleton pose={simPose(game,step===1?1:0)} game={game}/></View></View></View>
+ <View style={{...row,gap:5}}>{steps.map((name,i)=><View key={name} style={{flex:1,gap:5}}><View style={{height:4,borderRadius:3,backgroundColor:i<=step?g.dark:C.line}}/><Txt weight="700" size={13} color={i<=step?C.ink:C.muted}>{i<step?'✓ ':i+1+'  '}{name}</Txt></View>)}</View>
+ <Txt weight="800" size={25}>{['Capture your starting position','Capture comfortable movement','Ready to play'][step]}</Txt>
+ <Txt color={C.muted}>{step===2?g.brief:g[s.stage]+' '+(src.pose==='sim'?'The simulator sets this pose.':'Keep your side facing the camera.')}</Txt>
+ {step===1&&<Txt weight="700" color={g.dark}>✓ Starting position saved</Txt>}
+ {step===2?<View style={{backgroundColor:'#E7ECDE',borderRadius:10,padding:12,gap:4}}>
+ <Txt weight="700">{g.joint}  {range(s.cal.rest.main,s.cal.work.main)}{game==='frog'?'   ·   Hip  '+range(s.cal.rest.hip,s.cal.work.hip):''}</Txt>
+ <Txt size={14}>EMG threshold · {sensitivityName(s.fraction)} · {s.cal.threshold.toFixed(3)} relative units</Txt></View>:
+ <Txt size={14} color={C.muted}>{src.emg==='sim'?'EMG input is simulated.':g.muscle+' sensor · '+(step===0?'Relax during capture. Wear the battery-powered BLE unit only after disconnecting USB and charging cables.':'Activate comfortably during capture.')}</Txt>}
+ {step===0&&!busy&&<><Btn variant="light" style={{alignSelf:'flex-start'}} onPress={()=>showAdvanced(!advanced)}>{advanced?'Hide advanced settings':'Advanced settings'}</Btn>
+ {advanced&&<View style={{...row,flexWrap:'wrap'}}><Txt size={14}>Activation threshold</Txt>{[.25,.35,.5].map(v=><Btn key={v} variant={s.fraction===v?'mint':'light'} onPress={()=>s.setFraction(v)}>{sensitivityName(v)}</Btn>)}</View>}</>}
+ {busy&&<View style={{height:6,borderRadius:3,backgroundColor:C.line,overflow:'hidden'}}><View style={{height:6,width:(s.progress*100)+'%',backgroundColor:g.dark}}/></View>}
+ {!!s.note&&<Txt color="#913D24">{s.note}</Txt>}
+ {!s.frame.valid&&<Txt color="#913D24">Waiting for valid pose and EMG · {s.frame.link}</Txt>}
+ <Btn onPress={step===2?onStart:s.capture} disabled={!s.frame.valid||busy} icon={step===2?'play':'compass'}>{step===2?'Enter world':busy?'Capturing…':step===0?'Capture starting position':'Capture movement'}</Btn>
+ </View><View style={{flex:wide?1:undefined}}><Signals frame={s.frame} {...{game,mode}} cal={s.cal}/></View></View>;
+}

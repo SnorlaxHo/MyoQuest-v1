@@ -1,0 +1,221 @@
+import { useEffect, useRef, useState } from 'react';
+import { GOAL } from './catalog.js';
+import { neutral, advance, invalidate, profile, travel } from './engine.js';
+import { useSignals } from '../data/useSignals.js';
+export function useSession({
+  game,
+  mode,
+  url,
+  onFinish
+}) {
+  const [stage, setStage] = useState('rest'),
+    [cal, setCal] = useState(null),
+    [note, setNote] = useState(''),
+    [progress, setProgress] = useState(0);
+  const [fraction, setFraction] = useState(.35),
+    [target, setTarget] = useState(0),
+    [paused, setPaused] = useState(false);
+  const [state, setState] = useState(neutral),
+    [seconds, setSeconds] = useState(0),
+    [leap, setLeap] = useState(1);
+  const [fault, setFault] = useState('normal');
+  const [notice, setNotice] = useState(null);
+  const runtime = useRef({
+    engine: neutral(),
+    capture: null,
+    rest: [],
+    elapsed: 0, motion: 0, invalid: 0, ranges: [], minimum: null, releaseAt: null, pickup: null,
+    clock: null,
+    jumpAt: null,
+    ended: false
+  });
+  const r = runtime.current;
+  const frame = useSignals({
+    game,
+    mode,
+    url,
+    active: !paused,
+    control: {
+      target, fault
+    },
+    threshold: cal?.threshold
+  });
+  const q = travel(frame.ang, cal);
+  function cancelCapture(msg) {
+    r.capture = null;
+    r.rest = [];
+    setStage('rest');
+    setProgress(0);
+    setTarget(0);
+    setNote(msg);
+  }
+  function pause() {
+    if (r.ended) return;
+    if (stage === 'play' && r.engine.reps === GOAL) { finish(); return; }
+    if (stage !== 'play') {
+      cancelCapture('Capture interrupted. Start again when ready.');
+      return;
+    }
+    setPaused(true);
+    r.releaseAt = null;
+    setTarget(0);
+    r.clock = null;
+    r.engine = invalidate(r.engine, 'Return to start to resume');
+    setState(r.engine);
+  }
+  function capture() {
+    if (r.capture || !['rest', 'work'].includes(stage) || !frame.valid) return;
+    setTarget(stage === 'work' ? 1 : 0);
+    setNote('');
+    r.capture = {
+      stage,
+      start: performance.now(),
+      rows: [],
+      last: null
+    };
+    setProgress(.001);
+  }
+  function start() {
+    if (!cal || !frame.valid || r.ended) return;
+    r.engine = neutral();
+    r.clock = null;
+    r.elapsed = 0;
+    setTarget(0);
+    setState(r.engine);
+    setStage('play');
+  }
+  function finish() {
+    if (r.ended) return;
+    r.ended = true;
+    const date = Date.now();
+    onFinish({
+      id: date.toString(36) + '-' + Math.random().toString(36).slice(2, 8),
+      date,
+      game,
+      mode,
+      reps: r.engine.reps,
+      seconds: Math.round(r.elapsed / 1000),
+      threshold: cal.threshold,
+      movementSeconds: Math.round(r.motion / 1000),
+      invalidAttempts: r.invalid,
+      meanRange: r.ranges.length ? Math.round(r.ranges.reduce((a,b) => a+b, 0) / r.ranges.length) : null,
+      sensitivity: fraction
+    });
+  }
+  function warn(at, message, attempt) {
+    setNotice({ at, message });
+    if (attempt) r.invalid++;
+    r.minimum = null;
+    r.releaseAt = null;
+  }
+  useEffect(() => {
+    const c = r.capture;
+    if (c) {
+      if (!frame.valid || c.last !== null && frame.at - c.last > 350) {
+        cancelCapture('Signal interrupted. Check your inputs and capture again.');
+        return;
+      }
+      if (!frame.fresh) return;
+      c.last = frame.at;
+      const age = frame.at - c.start;
+      setProgress(Math.max(.001, Math.min(1, age / 2100)));
+      if (age > 1000) c.rows.push({
+        ...frame.ang,
+        emg: frame.value
+      });
+      if (age >= 2100) {
+        r.capture = null;
+        setProgress(0);
+        if (c.rows.length < 12) {
+          cancelCapture('Too few fresh samples. Check the stream rate and retry.');
+          return;
+        }
+        if (c.stage === 'rest') {
+          r.rest = c.rows;
+          setStage('work');
+        } else {
+          try {
+            setCal(profile(r.rest, c.rows, game, fraction));
+            setStage('ready');
+            setTarget(0);
+          } catch (e) {
+            cancelCapture(e.message);
+          }
+        }
+      }
+      return;
+    }
+    if (stage !== 'play' || paused || r.ended) return;
+    if (r.engine.reps === GOAL) {
+      const ending = Math.min(1, (frame.at - r.jumpAt) / 550);
+      setLeap(ending);
+      if (ending === 1) finish();
+      return;
+    }
+    if (notice && frame.at - notice.at >= 1650) setNotice(null);
+    const attempted = ['moving', 'return'].includes(r.engine.phase);
+    if (!frame.valid) {
+      if (r.engine.feedback !== 'Signal lost · return to start') warn(frame.at, 'Signal lost · return to start', attempted);
+      r.clock = null;
+      r.engine = invalidate(r.engine, 'Signal lost · return to start');
+      setState(r.engine);
+      return;
+    }
+    if (!frame.fresh) return;
+    const old = r.engine;
+    if (r.clock !== null) {
+      const dt = frame.at - r.clock;
+      if (dt > 0 && dt <= 350) { r.elapsed += dt; if (attempted) r.motion += dt; }
+    }
+    r.clock = frame.at;
+    r.engine = advance(old, {
+      at: frame.at,
+      q,
+      returnQ: travel(frame.ang, cal, true),
+      emg: frame.value,
+      threshold: cal.threshold,
+      valid: true
+    });
+    if (r.engine.phase === 'moving' && old.phase === 'ready') r.minimum = frame.ang.main;
+    if (attempted || r.engine.phase === 'moving') r.minimum = Math.min(r.minimum ?? frame.ang.main, frame.ang.main);
+    if (r.engine.phase === 'return' && old.phase !== 'return') { r.releaseAt = frame.at; r.pickup = q; }
+    if (r.engine.phase === 'reset' && old.feedback !== r.engine.feedback && /^(Partial movement|Movement missed|Signal interrupted)/.test(r.engine.feedback))
+      warn(frame.at, r.engine.feedback, attempted);
+    if (r.engine.reps > old.reps) {
+      r.jumpAt = frame.at;
+      r.ranges.push(Math.max(0, cal.rest.main - r.minimum));
+      r.minimum = null;
+      r.releaseAt = null;
+    }
+    const jump = r.jumpAt === null ? 1 : Math.min(1, (frame.at - r.jumpAt) / 550);
+    setLeap(jump);
+    setState(r.engine);
+    setSeconds(Math.floor(r.elapsed / 1000));
+  }, [frame]);
+  return {
+    stage,
+    fault, setFault, notice,
+    release: r.releaseAt === null ? null : Math.min(1, Math.max(0,(frame.at-r.releaseAt)/520)), releaseQ: r.pickup,
+    cal,
+    note,
+    progress,
+    fraction,
+    setFraction,
+    target,
+    setTarget,
+    paused,
+    pause,
+    resume: () => {
+      setPaused(false);
+      r.clock = null;
+    },
+    state,
+    seconds,
+    leap,
+    frame,
+    q,
+    capture,
+    start,
+    finish
+  };
+}
