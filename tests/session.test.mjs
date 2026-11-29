@@ -32,6 +32,39 @@ for(const game of ['robo','frog'])test(game+' session hook completes calibration
   }
   assert.equal(finished,1);assert.equal(result.mode,'sim');assert.equal(result.game,game);
   assert.equal(result.reps,6);assert.ok(result.seconds>10);
+
+  assert.equal(result.analysisVersion, 1);
+  assert.equal(result.repetitionAnalysis.length, 6);
+
+  assert.deepEqual(
+    result.repetitionAnalysis.map(r => r.rep),
+    [1, 2, 3, 4, 5, 6]
+  );
+
+  for (const rep of result.repetitionAnalysis) {
+    assert.equal(rep.sourceMode, 'sim');
+    assert.equal(rep.status, 'available');
+
+    const m = rep.metrics;
+
+    assert.equal(m.game, game);
+    assert.ok(m.durationMs > 0);
+    assert.ok(m.observedMs > 0);
+    assert.ok(m.activeMs > 0);
+    assert.ok(m.activeMs <= m.observedMs);
+    assert.ok(m.coverage > 0 && m.coverage <= 1);
+    assert.ok(m.rom.main > 50);
+
+    if (game === 'robo') {
+      assert.equal(m.rom.hip, null);
+      assert.ok(m.phases.flexion.durationMs > 0);
+      assert.ok(m.phases.extension.durationMs > 0);
+    } else {
+      assert.ok(m.rom.hip > 0);
+      assert.ok(m.phases.descent.durationMs > 0);
+      assert.ok(m.phases.ascent.durationMs > 0);
+    }
+  }
  }finally{await act(async()=>root.unmount());}
 });
 
@@ -108,6 +141,19 @@ for (const game of ['robo','frog']) test(game+' QA scenarios preserve score, tim
    await change(()=>session.setTarget(1));await tick(25);await change(()=>session.setTarget(0));await tick(34);
   }
   assert.equal(result.reps,6);assert.equal(result.reps*100,600);assert.equal(result.invalidAttempts,3);
+
+  assert.equal(result.repetitionAnalysis.length, 6);
+
+  assert.deepEqual(
+    result.repetitionAnalysis.map(r => r.rep),
+    [1, 2, 3, 4, 5, 6]
+  );
+
+  assert.ok(
+    result.repetitionAnalysis.every(
+      r => r.status === 'available'
+    )
+  );
   assert.ok(result.meanRange>50);assert.ok(result.movementSeconds>0&&result.seconds>result.movementSeconds+2);
  }finally{await change(()=>root.unmount());}
 });
