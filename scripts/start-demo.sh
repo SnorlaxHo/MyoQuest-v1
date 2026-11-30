@@ -9,6 +9,23 @@ PYTHON="$ROOT/.venv/bin/python"
 BRIDGE_PID=""
 WEB_PID=""
 
+EMG_LABEL="Physical sensor not enabled"
+
+case "${1:-}" in
+  "")
+    set --
+    ;;
+  --ble-bench)
+    EMG_LABEL="BLE bench mode - scoring disabled"
+    set -- --ble
+    ;;
+  *)
+    echo "Usage: $0 [--ble-bench]"
+    exit 2
+    ;;
+esac
+
+
 cleanup() {
   trap - EXIT
 
@@ -72,7 +89,7 @@ node bridge/relay.mjs \
   --model bridge/pose_landmarker_lite.task \
   --camera 1 \
   --side left \
-  --preview &
+  --preview "$@" &
 
 BRIDGE_PID=$!
 
@@ -139,7 +156,7 @@ fi
 
 echo ""
 echo "Camera: 1 / Left side"
-echo "EMG: Physical sensor not enabled"
+echo "EMG: $EMG_LABEL"
 echo "Network: Trusted private LAN only"
 echo ""
 echo "Press Ctrl+C to stop MyoQuest."

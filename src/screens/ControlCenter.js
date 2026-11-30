@@ -212,7 +212,8 @@ function useAcquisition(){
     link:'Connecting',
     packet:null,
     poseRate:null,
-    emgRate:null
+    emgRate:null,
+    benchFresh:false
   });
 
   useEffect(()=>{
@@ -295,6 +296,10 @@ function useAcquisition(){
       setState({
         link:packet?'Connected':link==='Connected'?'Stream stale':link,
         packet,
+        benchFresh:!!(
+          packet?.timing?.emg &&
+          packet.timing.emg.age_ms + at-received <= 300
+        ),
         poseRate:packet&&packet.timing?.pose
           ?rate('pose',at):null,
         emgRate:packet&&packet.timing?.emg
@@ -565,17 +570,28 @@ export default function ControlCenter(){
 
   const emg=packet?.emg;
 
+  const bleBench=emg?.transport==='ble';
+
+  const benchAdc=bleBench&&acquisition.benchFresh
+    &&Number.isInteger(emg?.adc)
+    &&emg.adc>0&&emg.adc<4095
+    ?emg.adc:null;
+
   const diagnostic=emg?.transport==='serial'
     ||emg?.source==='sim'
     ||emg?.source==='bench';
 
-  const emgStatus=diagnostic
-    ?'Serial / diagnostic'
-    :emg?.status==='ok'
-      ?'Signal · not verified'
-      :emg?.status==='invalid'
-        ?'Invalid input'
-        :'Not connected';
+  const emgStatus=bleBench
+    ?benchAdc!==null
+      ?'BLE Bench / '+benchAdc
+      :'BLE Bench / No valid ADC'
+    :diagnostic
+      ?'Serial / diagnostic'
+      :emg?.status==='ok'
+        ?'Signal · not verified'
+        :emg?.status==='invalid'
+          ?'Invalid input'
+          :'Not connected';
 
   const poseStatus=packet?.pose
     ?'Landmarks received'
@@ -905,6 +921,13 @@ export default function ControlCenter(){
       <Txt size={11} color={C.muted}>
         Observed update rates, not hardware sampling rates.
         Sample offset is not network latency.
+        {bleBench
+          ?' | BLE Bench: '+(
+            benchAdc===null
+              ?'No valid ADC'
+              :benchAdc+'/4095 · '+(benchAdc/4095).toFixed(3)
+          )+' · Scoring disabled'
+          :''}
       </Txt>
 
     </Card>
