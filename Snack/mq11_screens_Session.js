@@ -32,7 +32,7 @@ export function GameField({s,game,mode,wide,height,expanded,setExpanded}){
  </View>{side&&<View style={{width:285}}><Signals frame={s.frame} {...{game,mode}} cal={s.cal}/></View>}</View>;
 }
 export default function Session({game,mode,url,onFinish,onBack,onLink}){
- const s=useSession({game,mode,url,onFinish}),g=GAMES[game],play=s.stage==='play';
+ const s=useSession({game,mode,url,onFinish,captureDelayMs:MODES[mode].pose==='live'?5000:0}),g=GAMES[game],play=s.stage==='play';
  const {width,height}=useWindowDimensions(),wide=width>=780&&height>=540;
  const [expanded,setExpanded]=useState(false),[tools,showTools]=useState(false),[feedback,setFeedback]=useState(false),[confirm,setConfirm]=useState(false);
  const resumeAfter=useRef(false),lastRep=useRef(0);
@@ -61,7 +61,7 @@ export default function Session({game,mode,url,onFinish,onBack,onLink}){
  <Btn variant="light" disabled={s.state.reps===GOAL} onPress={requestEnd}>End session</Btn></View></View>
  {tools&&mode==='sim'&&<View style={{...row,flexWrap:'wrap'}}><Kicker>Simulated inputs</Kicker>{[['normal','Normal'],['weak','Weak EMG'],['lost','Drop signal']].map(([v,label])=><Btn key={v} variant={s.fault===v?'mint':'light'} onPress={()=>{s.setFault(v);s.setTarget(0);}}>{label}</Btn>)}</View>}
  {expanded&&!wide&&<Signals frame={s.frame} {...{game,mode}} cal={s.cal}/>}
- </>:<Preparation {...{s,game,mode,wide}} onStart={s.start}/>}
+ </>:<Preparation {...{s,game,mode,wide,url}} onStart={s.start}/>}
  <Modal visible={confirm} transparent animationType="fade" onRequestClose={cancelEnd}>
  <View style={{flex:1,alignItems:'center',justifyContent:'center',padding:22,backgroundColor:'rgba(20,39,34,.72)'}}>
  <View accessibilityViewIsModal style={{...panel,width:'100%',maxWidth:390}}><Heading small>End session?</Heading><Txt>Progress so far will be saved.</Txt>

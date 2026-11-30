@@ -1,5 +1,6 @@
 """Acquire physical channels and write MyoQuest v1 JSON lines to stdout."""
 import argparse
+import base64
 import asyncio
 import contextlib
 import json
@@ -49,6 +50,16 @@ class Channels:
 
             self.samples[key] = (at, value, sample_seq)
 
+    def preview(self, previous):
+        with self.lock:
+            sample = self.samples.get("preview")
+            if sample is None:
+                return None
+            at, value, seq = sample
+            if seq == previous or time.monotonic() - at > 1:
+                return None
+            return seq, value
+
     def packet(self, seq):
         with self.lock:
             now = time.monotonic()
@@ -94,6 +105,72 @@ class Channels:
             }
 
 
+def make_preview(cv2, bgr, pose):
+    h, w = bgr.shape[:2]
+
+    # Fixed, centered 3:4 crop.
+    # The original pose-estimation image remains unchanged.
+    unit = min(w // 3, h // 4)
+    if unit < 1:
+        return None
+
+    crop_w, crop_h = 3 * unit, 4 * unit
+    left = (w - crop_w) // 2
+    top = (h - crop_h) // 2
+
+    crop = bgr[
+        top:top + crop_h,
+        left:left + crop_w
+    ]
+
+    output_unit = min(unit, 120)
+    width = 3 * output_unit
+    height = 4 * output_unit
+
+    image = cv2.resize(
+        crop,
+        (width, height),
+        interpolation=cv2.INTER_AREA
+    )
+
+    # Transform normalized landmarks into the crop coordinate system.
+    points = {}
+
+    for name, p in (pose or {}).get("points", {}).items():
+        if p["v"] < .55:
+            continue
+
+        x = (p["x"] * w - left) / crop_w
+        y = (p["y"] * h - top) / crop_h
+
+        if 0 <= x <= 1 and 0 <= y <= 1:
+            points[name] = {
+                "x": x,
+                "y": y,
+                "v": p["v"]
+            }
+
+    # Image only. Exercise-specific overlay is rendered by the app.
+    ok, encoded = cv2.imencode(
+        ".jpg",
+        image,
+        [cv2.IMWRITE_JPEG_QUALITY, 65]
+    )
+
+    if not ok or encoded.nbytes > 48000:
+        return None
+
+    return {
+        "kind": "preview",
+        "jpeg": base64.b64encode(
+            encoded.tobytes()
+        ).decode("ascii"),
+        "width": width,
+        "height": height,
+        "points": points
+    }
+
+
 def camera(args, channels, stopped):
     import cv2
     import mediapipe as mp
@@ -106,6 +183,7 @@ def camera(args, channels, stopped):
             raise RuntimeError("Camera unavailable. Check macOS camera permission and index.")
         with vision.PoseLandmarker.create_from_options(options) as detector:
             last_ms = -1
+            preview_at = -float("inf")
             while not stopped.is_set():
                 ok, bgr = cap.read()
                 stamp = time.monotonic()
@@ -118,8 +196,14 @@ def camera(args, channels, stopped):
                 last_ms = max(last_ms + 1, int(stamp * 1000))
                 result = detector.detect_for_video(image, last_ms)
                 h, w = rgb.shape[:2]
-                channels.put("pose", project(result.pose_landmarks[0], args.side, w, h)
-                             if result.pose_landmarks else None, stamp)
+                pose = project(result.pose_landmarks[0], args.side, w, h) if result.pose_landmarks else None
+                channels.put("pose", pose, stamp)
+
+                if getattr(args, "preview", False) and stamp - preview_at >= .25:
+                    preview_at = stamp
+                    preview = make_preview(cv2, bgr, pose)
+                    if preview is not None:
+                        channels.put("preview", preview, stamp)
     finally:
         cap.release()
 
@@ -202,11 +286,16 @@ async def run(args):
     ble = asyncio.create_task(bluetooth(args, channels)) if args.ble else None
     try:
         seq = 0
+        preview_seq = None
         while True:
             if ble and ble.done():
                 ble.result()
             print(json.dumps(channels.packet(seq), separators=(",", ":"), allow_nan=False), flush=True)
             seq += 1
+            preview = channels.preview(preview_seq)
+            if preview is not None:
+                preview_seq, payload = preview
+                print(json.dumps(payload, separators=(",", ":"), allow_nan=False), flush=True)
             await asyncio.sleep(.05)
     finally:
         stopped.set()
@@ -220,6 +309,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", help="Enable camera with a local pose_landmarker_lite.task")
     parser.add_argument("--camera", type=int, default=0)
+    parser.add_argument("--preview", action="store_true",
+                        help="Enable ephemeral camera preview streaming")
     parser.add_argument("--side", choices=SIDES, default="left", help="Anatomical side facing the camera")
     emg_input = parser.add_mutually_exclusive_group()
     emg_input.add_argument(

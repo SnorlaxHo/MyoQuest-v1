@@ -21,7 +21,10 @@ server.on('listening', () => {
     input: worker.stdout
   });
   lines.on('line', line => {
+    const preview = line.startsWith('{"kind":"preview",');
     for (const client of server.clients) {
+      if (client.preview !== preview) continue;
+      if (preview && client.bufferedAmount > 0) continue;
       if (client.bufferedAmount > 32000) {
         client.terminate();
         continue;
@@ -35,7 +38,8 @@ server.on('listening', () => {
   });
   worker.on('exit', code => stop(code ?? 0));
 });
-server.on('connection', client => {
+server.on('connection', (client, request) => {
+  client.preview = request.url === '/preview';
   client.on('error', () => client.terminate());
   client.on('message', () => client.close(1008, 'Read-only stream'));
 });

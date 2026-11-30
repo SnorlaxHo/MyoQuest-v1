@@ -2,7 +2,7 @@ import React from 'react';
 import Timeline from './mq11_ui_Timeline';
 import {View} from 'react-native';
 import {Svg,G,Path,Circle,Line,Text as Label} from 'react-native-svg';
-import {angles,links,names} from './mq11_core_pose';
+import {angles,links} from './mq11_core_pose';
 import {GAMES,MODES} from './mq11_core_catalog';
 import {Txt,Kicker,row} from './mq11_ui_Kit';
 
@@ -25,7 +25,10 @@ function AngleArc({a,b,c,value,calibration}){
 }
 export function Skeleton({pose,game,cal}){
  const points=pose?.points??{},aspect=pose?.aspect??1,ang=angles(pose,game);
- const visible=names.filter(k=>{const p=points[k];return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1&&p.v>=.55});
+ const required=game==='robo'
+    ? ['shoulder','elbow','wrist']
+    : ['shoulder','hip','knee','ankle'];
+  const visible=required.filter(k=>{const p=points[k];return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1&&p.v>=.55});
  const xs=visible.map(k=>points[k].x*aspect),ys=visible.map(k=>points[k].y);
  const ext=a=>a.length?[Math.min(...a),Math.max(...a)]:[0,1];
  const [left,right]=ext(xs),[top,bottom]=ext(ys);

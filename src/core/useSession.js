@@ -10,7 +10,8 @@ export function useSession({
   game,
   mode,
   url,
-  onFinish
+  onFinish,
+  captureDelayMs = 0
 }) {
   const [stage, setStage] = useState('rest'),
     [cal, setCal] = useState(null),
@@ -24,10 +25,12 @@ export function useSession({
     [leap, setLeap] = useState(1);
   const [fault, setFault] = useState('normal');
   const [notice, setNotice] = useState(null);
+  const [countdown, setCountdown] = useState(null);
   const runtime = useRef({
     engine: neutral(),
     inputEvidence: {pose:false,emg:false},
     capture: null,
+    pending: null,
     rest: [],
     elapsed: 0, motion: 0, invalid: 0, ranges: [], minimum: null, releaseAt: null, pickup: null,
     clock: null,
@@ -51,7 +54,23 @@ export function useSession({
     threshold: cal?.threshold
   });
   const q = travel(frame.ang, cal);
+  function cancelCountdown() {
+    r.pending = null;
+    setCountdown(null);
+  }
+
+  function schedule(action) {
+    if (r.pending || r.capture || r.ended) return;
+    setNote('');
+    r.pending = {
+      action,
+      until: performance.now() + captureDelayMs
+    };
+    setCountdown(Math.ceil(captureDelayMs / 1000));
+  }
+
   function cancelCapture(msg) {
+    cancelCountdown();
     r.capture = null;
     r.rest = [];
     setStage('rest');
@@ -82,6 +101,15 @@ export function useSession({
     setState(r.engine);
   }
   function capture() {
+    if (r.pending || r.capture || !['rest', 'work'].includes(stage)) return;
+    if (captureDelayMs > 0) {
+      schedule('capture');
+      return;
+    }
+    beginCapture();
+  }
+
+  function beginCapture() {
     if (r.capture || !['rest', 'work'].includes(stage) || !frame.valid) return;
     setTarget(stage === 'work' ? 1 : 0);
     setNote('');
@@ -94,6 +122,15 @@ export function useSession({
     setProgress(.001);
   }
   function start() {
+    if (!cal || r.ended || r.pending || stage !== 'ready') return;
+    if (captureDelayMs > 0) {
+      schedule('start');
+      return;
+    }
+    beginStart();
+  }
+
+  function beginStart() {
     if (!cal || !frame.valid || r.ended) return;
     r.engine = neutral();
     r.clock = null;
@@ -133,6 +170,29 @@ export function useSession({
     r.releaseAt = null;
   }
   useEffect(() => {
+    if (r.pending) {
+      const remaining = r.pending.until - frame.at;
+
+      if (remaining > 0) {
+        setCountdown(Math.max(1, Math.ceil(remaining / 1000)));
+        return;
+      }
+
+      const action = r.pending.action;
+      cancelCountdown();
+
+      if (!frame.valid) {
+        setNote(mode==='pose'
+          ? 'Pose not ready. Check your side view or bridge connection and retry.'
+          : 'Pose or EMG unavailable. Check your position and retry.');
+        return;
+      }
+
+      if (action === 'capture') beginCapture();
+      else beginStart();
+      return;
+    }
+
     const c = r.capture;
     if (c) {
       if (!frame.valid || c.last !== null && frame.at - c.last > 350) {
@@ -331,6 +391,8 @@ export function useSession({
     frame,
     q,
     capture,
+    countdown,
+    cancelCountdown,
     start,
     finish
   };
