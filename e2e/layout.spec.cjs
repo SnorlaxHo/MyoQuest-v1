@@ -79,6 +79,12 @@ for (const viewport of viewports) {
       // 2. Preparation
       await button('Prepare ' + game.name).click();
 
+      await expect(button('Capture starting position'))
+        .toBeInViewport({ratio:0.95});
+
+      await expect(page.getByTestId('preparation-dashboard'))
+        .toBeInViewport({ratio:0.99});
+
       await checkButton('Capture starting position');
       await checkLayout('02-preparation');
 
@@ -89,11 +95,30 @@ for (const viewport of viewports) {
       // 3. Game and signal monitor
       await expect(button(game.forward)).toBeEnabled();
 
+      await expect(button('Pause'))
+        .toBeInViewport({ratio:0.95});
+
+      await expect(button(game.forward))
+        .toBeInViewport({ratio:0.95});
+
+      await expect(page.getByTestId('game-dashboard'))
+        .toBeInViewport({ratio:0.99});
+
       await checkButton('Pause');
       await checkButton(game.forward);
       await checkLayout('03-game');
 
+      await expect(button('Collapse signal monitor'))
+        .toBeInViewport({ratio:0.95});
+
+      await expect(page.getByTestId('signal-monitor'))
+        .toBeInViewport({ratio:0.99});
+
+      await button('Collapse signal monitor').click();
       await button('Expand signal monitor').click();
+
+      await expect(page.getByTestId('signal-monitor'))
+        .toBeInViewport({ratio:0.99});
 
       await expect(page.locator('body'))
         .toContainText('EMG 0–1 a.u.');

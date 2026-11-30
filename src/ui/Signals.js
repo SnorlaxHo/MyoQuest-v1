@@ -46,14 +46,25 @@ export function angleSummary(frame,game){
  const a=frame.ang;
  return GAMES[game].joint+' '+(a?Math.round(a.main)+'°':'—')+(game==='frog'?'  ·  Hip '+(a?Math.round(a.hip)+'°':'—'):'');
 }
-export default function Signals({frame,game,mode,cal}){
+export default function Signals({
+  frame,game,mode,cal,
+  compact=false,
+  showSkeleton=true,
+  horizontal=false,
+  style
+}){
  const spec=GAMES[game],src=MODES[mode];
- return <View style={{borderRadius:15,backgroundColor:panel,padding:15,gap:7}}>
+ return <View testID="signal-monitor" style={[{
+    borderRadius:15,
+    backgroundColor:panel,
+    padding:compact?12:15,
+    gap:compact?6:7
+  },style]}>
  <View style={{...row,justifyContent:'space-between',flexWrap:'wrap'}}><Kicker color={soft}>{src.pose==='sim'?'Simulated':'Bridge input'} pose</Kicker><Txt size={16} weight="700" color={pale}>{angleSummary(frame,game)}</Txt></View>
- <View style={{height:155,justifyContent:'center',alignItems:'center'}}>{frame.ang?<Skeleton pose={frame.pose} game={game} cal={cal}/>:<Txt color={soft}>Awaiting side view</Txt>}</View>
+ {showSkeleton&&<View style={{height:compact?100:155,justifyContent:'center',alignItems:'center'}}>{frame.ang?<Skeleton pose={frame.pose} game={game} cal={cal}/>:<Txt color={soft}>Awaiting side view</Txt>}</View>}
  <View style={{height:1,backgroundColor:'#546C5D'}}/>
  <View style={{...row,flexWrap:'wrap',justifyContent:'space-between'}}><Kicker color={soft}>{spec.muscle} · {src.emg==='sim'?'Simulated':'Bridge input'} EMG</Kicker><Status state={frame.state}/></View>
- <Timeline {...{frame,game,cal}}/>
+ <Timeline {...{frame,game,cal,compact,horizontal}}/>
 
  </View>;
 }

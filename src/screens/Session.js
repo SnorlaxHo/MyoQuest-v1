@@ -13,7 +13,7 @@ export function GameField({s,game,mode,wide,height,expanded,setExpanded}){
  const g=GAMES[game],blocked=s.paused||!s.frame.valid,returning=s.state.phase==='return';
  const phase=blocked?(s.paused?'Paused':'Signal lost'):s.leap<1?g.done:returning?(game==='robo'?'Extend arm':'Stand tall'):s.state.phase==='reset'?'Start position':game==='robo'?'Curl':'Crouch';
  const side=expanded && wide;
- return <View style={{gap:10,flexDirection:side?'row':'column',alignItems:side?'stretch':undefined}}>
+ return <View testID="game-dashboard" style={{gap:10,flexDirection:side?'row':'column',alignItems:side?'stretch':undefined}}>
  <View style={{borderRadius:16,overflow:'hidden',flex:side?1:undefined,backgroundColor:game==='robo'?'#ECC394':'#C2D7B9',height}}>
  <World {...{game}} q={s.q} reps={s.state.reps} jump={s.leap} release={s.release} releaseQ={s.releaseQ}/>
  <View pointerEvents="none" style={{position:'absolute',top:wide?15:8,left:wide?18:9,borderRadius:13,backgroundColor:'#FFFAEA',paddingVertical:wide?9:5,paddingHorizontal:wide?17:9,gap:1}}>
@@ -29,12 +29,18 @@ export function GameField({s,game,mode,wide,height,expanded,setExpanded}){
  {(!s.paused&&s.notice||blocked||s.leap<1)&&<View pointerEvents="none" style={{position:'absolute',left:'4%',right:'4%',bottom:wide?69:42,alignItems:'center'}}>
  <View style={{paddingVertical:7,paddingHorizontal:14,maxWidth:'98%',borderRadius:10,backgroundColor:s.paused?'#F4F1E4':s.notice||!s.frame.valid?'#FFE0AD':'#E3EBAF'}}>
  <Txt accessibilityLiveRegion="polite" size={wide?21:15} weight="700">{s.paused?'Resume at your starting position':s.notice?'!  '+s.notice.message:!s.frame.valid?s.frame.link+' · check pose and EMG':'+100  ·  '+g.done}</Txt></View></View>}
- </View>{side&&<View style={{width:285}}><Signals frame={s.frame} {...{game,mode}} cal={s.cal}/></View>}</View>;
+ </View>{side&&<View style={{width:285,flexShrink:0}}>
+      <Signals frame={s.frame} {...{game,mode}}
+        cal={s.cal} compact
+        style={{flex:1,justifyContent:'space-between'}}/>
+    </View>}</View>;
 }
-export default function Session({game,mode,url,onFinish,onBack,onLink}){
+export default function Session({game,mode,url,onFinish,onBack,onLink,availableHeight}){
  const s=useSession({game,mode,url,onFinish,captureDelayMs:MODES[mode].pose==='live'?5000:0}),g=GAMES[game],play=s.stage==='play';
- const {width,height}=useWindowDimensions(),wide=width>=780&&height>=540;
- const [expanded,setExpanded]=useState(false),[tools,showTools]=useState(false),[feedback,setFeedback]=useState(false),[confirm,setConfirm]=useState(false);
+ const {width,height}=useWindowDimensions();
+ const usableHeight=availableHeight||Math.max(0,height-110);
+ const wide=width>=780&&usableHeight>=460;
+ const [expanded,setExpanded]=useState(true),[tools,showTools]=useState(false),[feedback,setFeedback]=useState(false),[confirm,setConfirm]=useState(false);
  const resumeAfter=useRef(false),lastRep=useRef(0);
  useEffect(()=>()=>disableFeedback(),[]);
  useEffect(()=>{onLink?.(s.paused?'Paused':s.frame.link)},[onLink,s.paused,s.frame.link]);
@@ -47,7 +53,14 @@ export default function Session({game,mode,url,onFinish,onBack,onLink}){
  useEffect(()=>{if(s.notice&&feedback)cue('miss');},[s.notice?.at]);
  function requestEnd(){resumeAfter.current=!s.paused;s.pause();setConfirm(true);}
  function cancelEnd(){setConfirm(false);if(resumeAfter.current)s.resume();}
- const fieldHeight=wide?Math.min((width-68)*320/600,Math.max(320,height-(Platform.isPad?264:234))):Math.min(400,Math.max(215,(width-34)*.55));
+ const fieldHeight=wide
+   ? Math.max(320,Math.min(
+       usableHeight-130,
+       Math.max(360,Math.round(
+         (Math.min(1288,width-68)-(expanded?295:0))*.65
+       ))
+     ))
+   : Math.min(400,Math.max(215,(width-34)*.55));
  return <View style={{gap:10}}>
  <View style={{...row,justifyContent:'space-between',flexWrap:'wrap'}}>
  <View style={{gap:1}}><Kicker color={g.dark}>{g.place}   /   {play?'In session':'Preparation'}</Kicker><Heading small>{g.name}</Heading></View>
@@ -61,7 +74,10 @@ export default function Session({game,mode,url,onFinish,onBack,onLink}){
  <Btn variant="light" disabled={s.state.reps===GOAL} onPress={requestEnd}>End session</Btn></View></View>
  {tools&&mode==='sim'&&<View style={{...row,flexWrap:'wrap'}}><Kicker>Simulated inputs</Kicker>{[['normal','Normal'],['weak','Weak EMG'],['lost','Drop signal']].map(([v,label])=><Btn key={v} variant={s.fault===v?'mint':'light'} onPress={()=>{s.setFault(v);s.setTarget(0);}}>{label}</Btn>)}</View>}
  {expanded&&!wide&&<Signals frame={s.frame} {...{game,mode}} cal={s.cal}/>}
- </>:<Preparation {...{s,game,mode,wide,url}} onStart={s.start}/>}
+ </>:<Preparation
+      {...{s,game,mode,wide,url,width}}
+      availableHeight={usableHeight}
+      onStart={s.start}/>}
  <Modal visible={confirm} transparent animationType="fade" onRequestClose={cancelEnd}>
  <View style={{flex:1,alignItems:'center',justifyContent:'center',padding:22,backgroundColor:'rgba(20,39,34,.72)'}}>
  <View accessibilityViewIsModal style={{...panel,width:'100%',maxWidth:390}}><Heading small>End session?</Heading><Txt>Progress so far will be saved.</Txt>

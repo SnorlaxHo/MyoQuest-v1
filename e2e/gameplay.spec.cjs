@@ -50,8 +50,12 @@ for (const game of games) {
 
       await expect(button('Pause')).toBeVisible();
 
-      // 2. Expand multimodal monitor
-      await button('Expand signal monitor').click();
+      // 2. Verify multimodal monitor is expanded by default
+      await expect(button('Collapse signal monitor'))
+        .toBeVisible({ timeout: 5000 });
+
+      await expect(page.getByTestId('signal-monitor'))
+        .toBeVisible({ timeout: 5000 });
 
       await expect(page.locator('body'))
         .toContainText('EMG 0–1 a.u.');
@@ -389,7 +393,13 @@ for (const game of games) {
 
     } catch (error) {
       console.log('\n=== FAILURE SCREEN ===');
-      console.log(await page.locator('body').ariaSnapshot());
+      if (!page.isClosed()) {
+        try {
+          console.log(await page.locator('body').ariaSnapshot({
+            timeout: 2000
+          }));
+        } catch {}
+      }
       throw error;
     }
   });

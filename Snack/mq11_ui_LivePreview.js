@@ -3,7 +3,7 @@ import {View, Image} from 'react-native';
 import {Svg, Line, Circle} from 'react-native-svg';
 import {Txt, Kicker, row} from './mq11_ui_Kit';
 
-export default function LivePreview({url, game}) {
+export default function LivePreview({url, game, size=240, style}) {
   const [frame, setFrame] = useState(null);
 
   useEffect(() => {
@@ -123,12 +123,12 @@ export default function LivePreview({url, game}) {
       ? 'Landmarks visible'
       : 'Adjust your position';
 
-  return <View style={{
+  return <View testID="live-camera-panel" style={[{
     backgroundColor: '#233D35',
     borderRadius: 12,
     padding: 10,
     gap: 8
-  }}>
+  },style]}>
 
     <View style={{
       ...row,
@@ -144,7 +144,7 @@ export default function LivePreview({url, game}) {
 
     <View style={{
       width: '100%',
-      maxWidth: 240,
+      maxWidth: size,
       aspectRatio: 3 / 4,
       alignSelf: 'center',
       backgroundColor: '#182B25',
