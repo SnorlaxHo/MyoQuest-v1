@@ -8,6 +8,7 @@ import Signals,{angleSummary,Status} from '../ui/Signals';
 import {enableFeedback,disableFeedback,cue} from '../ui/feedback';
 import {C,Txt,Kicker,Heading,Btn,row,panel} from '../ui/Kit';
 import Preparation from './Preparation';
+import {exerciseSnapshot} from '../data/sessionTelemetry';
 
 export function GameField({s,game,mode,wide,height,expanded,setExpanded}){
  const g=GAMES[game],blocked=s.paused||!s.frame.valid,returning=s.state.phase==='return';
@@ -35,13 +36,30 @@ export function GameField({s,game,mode,wide,height,expanded,setExpanded}){
         style={{flex:1,justifyContent:'space-between'}}/>
     </View>}</View>;
 }
-export default function Session({game,mode,url,onFinish,onBack,onLink,availableHeight}){
+export default function Session({
+  game,mode,url,onFinish,onBack,onLink,
+  availableHeight,sessionSnapshot
+}){
  const s=useSession({game,mode,url,onFinish,captureDelayMs:MODES[mode].pose==='live'?5000:0}),g=GAMES[game],play=s.stage==='play';
  const {width,height}=useWindowDimensions();
  const usableHeight=availableHeight||Math.max(0,height-110);
  const wide=width>=780&&usableHeight>=460;
  const [expanded,setExpanded]=useState(true),[tools,showTools]=useState(false),[feedback,setFeedback]=useState(false),[confirm,setConfirm]=useState(false);
  const resumeAfter=useRef(false),lastRep=useRef(0);
+
+ useEffect(()=>{
+   if(sessionSnapshot){
+     sessionSnapshot.current=exerciseSnapshot(s,game,mode);
+   }
+ });
+
+ useEffect(()=>{
+   return ()=>{
+     if(sessionSnapshot){
+       sessionSnapshot.current=null;
+     }
+   };
+ },[sessionSnapshot]);
  useEffect(()=>()=>disableFeedback(),[]);
  useEffect(()=>{onLink?.(s.paused?'Paused':s.frame.link)},[onLink,s.paused,s.frame.link]);
  useEffect(()=>{const sub=AppState.addEventListener('change',v=>{if(v!=='active'){resumeAfter.current=false;s.pause();}});return ()=>sub.remove();},[s.stage]);

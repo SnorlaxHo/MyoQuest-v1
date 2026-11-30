@@ -3,7 +3,7 @@ import {View, Image} from 'react-native';
 import {Svg, Line, Circle} from 'react-native-svg';
 import {Txt, Kicker, row} from './mq11_ui_Kit';
 
-export default function LivePreview({url, game, size=240, style}) {
+export default function LivePreview({url, game, size=240, style, onStatus}) {
   const [frame, setFrame] = useState(null);
 
   useEffect(() => {
@@ -96,7 +96,9 @@ export default function LivePreview({url, game, size=240, style}) {
 
   const required = game === 'robo'
     ? ['shoulder', 'elbow', 'wrist']
-    : ['shoulder', 'hip', 'knee', 'ankle'];
+    : game === 'frog'
+      ? ['shoulder', 'hip', 'knee', 'ankle']
+      : ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle'];
 
   const points = frame?.points || {};
 
@@ -123,6 +125,26 @@ export default function LivePreview({url, game, size=240, style}) {
       ? 'Landmarks visible'
       : 'Adjust your position';
 
+  const cameraStatus = !frame
+    ? 'Awaiting preview'
+    : tracking
+      ? 'Tracking'
+      : 'Video live';
+
+  useEffect(()=>{
+    onStatus?.(cameraStatus);
+  },[cameraStatus,onStatus]);
+
+  const edges = game === 'all'
+    ? [
+        ['shoulder','elbow'],
+        ['elbow','wrist'],
+        ['shoulder','hip'],
+        ['hip','knee'],
+        ['knee','ankle']
+      ]
+    : required.slice(1).map((b,i)=>[required[i],b]);
+
   return <View testID="live-camera-panel" style={[{
     backgroundColor: '#233D35',
     borderRadius: 12,
@@ -146,6 +168,7 @@ export default function LivePreview({url, game, size=240, style}) {
       width: '100%',
       maxWidth: size,
       aspectRatio: 3 / 4,
+      transform: onStatus ? [{scaleX: -1}] : [],
       alignSelf: 'center',
       backgroundColor: '#182B25',
       justifyContent: 'center',
@@ -181,8 +204,7 @@ export default function LivePreview({url, game, size=240, style}) {
           }}
         >
 
-          {required.slice(1).map((b, i) => {
-            const a = required[i];
+          {edges.map(([a,b]) => {
 
             if (!visible.includes(a) ||
                 !visible.includes(b)) return null;
@@ -219,7 +241,9 @@ export default function LivePreview({url, game, size=240, style}) {
     <Txt size={13} color="#DBE9C8">
       {game === 'robo'
         ? 'Keep your shoulder, elbow and wrist visible.'
-        : 'Keep your shoulder, hip, knee and ankle visible.'}
+        : game === 'frog'
+            ? 'Keep your shoulder, hip, knee and ankle visible.'
+            : 'Keep the side-view landmarks visible.'}
     </Txt>
 
   </View>;

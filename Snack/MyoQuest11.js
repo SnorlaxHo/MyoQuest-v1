@@ -5,17 +5,34 @@ import {C,Brand,Txt,Heading,Btn,Icon,row,Source} from './mq11_ui_Kit';
 import {Lobby,LogRow} from './mq11_screens_Lobby';
 import Progress from './mq11_screens_Progress';
 import Session from './mq11_screens_Session';
+import ControlCenter from './mq11_screens_ControlCenter';
 import Connect from './mq11_screens_Connect';
 import Results from './mq11_screens_Results';
 import {MODES} from './mq11_core_catalog';
 import {connect} from './mq11_data_bridge';
 import {readSessions,saveSession} from './mq11_data_sessions';
+import {pageSnapshot,publishSession} from './mq11_data_sessionTelemetry';
 
 const tabs=[['home','arcade','Arcade'],['progress','compass','Progress'],['history','history','History'],['connect','link','Connections']];
-export default function App(){return <SafeAreaProvider initialMetrics={initialWindowMetrics}><Arcade/></SafeAreaProvider>;}
+export default function App(){
+
+  const local=Platform.OS==='web'&&
+    ['localhost','127.0.0.1','[::1]']
+      .includes(globalThis.location?.hostname);
+
+  const control=local&&
+    new URLSearchParams(globalThis.location.search)
+      .get('view')==='control';
+
+  return <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+    {control?<ControlCenter/>:<Arcade/>}
+  </SafeAreaProvider>;
+}
 function Arcade(){
  const insets=useSafeAreaInsets(), scroll=useRef(null);
  const [filter,setFilter]=useState('all');
+ const sessionSnapshot=useRef(null);
+ const latestSnapshot=useRef(null);
  const [page,setPage]=useState('home'),[game,setGame]=useState('robo'),[mode,setMode]=useState('sim');
  const [url,setUrl]=useState(''),[link,setLink]=useState('Offline');
  const [history,setHistory]=useState([]),[item,setItem]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
@@ -24,6 +41,29 @@ function Arcade(){
  const {width}=useWindowDimensions(),compact=width<760,session=page==='session';
  async function load(){setLoading(true);try{setHistory(await readSessions());setError('');}catch{setError('History could not be read.');}finally{setLoading(false);}}
  useEffect(()=>{load();},[]);
+
+ useEffect(()=>{
+   latestSnapshot.current=()=>{
+     if(page==='session'){
+       const snapshot=sessionSnapshot.current;
+
+       return snapshot&&snapshot.game===game&&snapshot.mode===mode
+         ?snapshot:null;
+     }
+
+     return pageSnapshot(
+       page,
+       mode,
+       page==='result'&&!archived?item:null
+     );
+   };
+ },[page,game,mode,item,archived]);
+
+ useEffect(()=>{
+   return publishSession(url,()=>{
+     return latestSnapshot.current?.()??null;
+   });
+ },[url]);
  useEffect(()=>{if(page==='session')return; if(mode!=='sim')return connect(url,setLink);setLink('On device');},[page,mode,url]);
  function start(key){setGame(key);setPage('session');}
  function open(row){setItem(row);setArchived(true);setPage('result');}
@@ -44,6 +84,6 @@ function Arcade(){
  <View style={{width:'100%',maxWidth:1288,gap:12}}>
  {!!error&&<View style={{...row,flexWrap:'wrap'}}><Txt color="#963F27">{error}</Txt><Btn variant="light" onPress={load}>Retry</Btn></View>}
  {pending.length>0&&<View style={{...row,flexWrap:'wrap'}}><Txt color="#963F27">{pending.length} unsaved session(s). Retry before closing the app.</Txt><Btn variant="light" onPress={()=>persist(pending[0])}>Retry save</Btn></View>}
- {loading?<ActivityIndicator accessibilityLabel="Loading session history" color={C.ink}/>:page==='home'?<Lobby select={start} history={history} open={open} goHistory={()=>setPage('history')}/>:page==='progress'?<Progress history={history} initialMode={mode} open={open} start={(key,m)=>{setMode(m);start(key);}}/>:page==='session'?<Session key={game+mode} {...{game,mode,url}} availableHeight={Math.max(0,viewportHeight-20)} onLink={setLink} onBack={()=>setPage('home')} onFinish={finish}/>:page==='connect'?<Connect reveal={()=>scroll.current?.scrollToEnd({animated:true})} {...{mode,url,setUrl,link}} choose={setMode}/>:page==='result'&&item?<Results item={item} archived={archived} back={()=>setPage(archived?'history':'home')} replay={()=>{setMode(item.mode);start(item.game);}}/>:<View style={{gap:14}}><Heading>Exercise history</Heading><Txt color={C.muted}>{history.length?history.length+' saved session'+(history.length===1?'':'s'):'Complete a game to record your first session.'}</Txt><View style={{...row,flexWrap:'wrap'}}>{[['all','All'],['robo','Robo Lift'],['frog','Frog Leap']].map(([k,label])=><Btn key={k} variant={filter===k?'mint':'light'} onPress={()=>setFilter(k)}>{label}</Btn>)}</View>{history.length>0&&!filtered.length&&<Txt color={C.muted}>No sessions for this game yet.</Txt>}{filtered.map(h=><LogRow item={h} key={h.id} onPress={()=>open(h)}/>)}{!history.length&&<Btn style={{alignSelf:'flex-start'}} onPress={()=>setPage('home')} icon="arcade">Choose a world</Btn>}</View>}
+ {loading?<ActivityIndicator accessibilityLabel="Loading session history" color={C.ink}/>:page==='home'?<Lobby select={start} history={history} open={open} goHistory={()=>setPage('history')}/>:page==='progress'?<Progress history={history} initialMode={mode} open={open} start={(key,m)=>{setMode(m);start(key);}}/>:page==='session'?<Session key={game+mode} {...{game,mode,url}} sessionSnapshot={sessionSnapshot} availableHeight={Math.max(0,viewportHeight-20)} onLink={setLink} onBack={()=>setPage('home')} onFinish={finish}/>:page==='connect'?<Connect reveal={()=>scroll.current?.scrollToEnd({animated:true})} {...{mode,url,setUrl,link}} choose={setMode}/>:page==='result'&&item?<Results item={item} archived={archived} back={()=>setPage(archived?'history':'home')} replay={()=>{setMode(item.mode);start(item.game);}}/>:<View style={{gap:14}}><Heading>Exercise history</Heading><Txt color={C.muted}>{history.length?history.length+' saved session'+(history.length===1?'':'s'):'Complete a game to record your first session.'}</Txt><View style={{...row,flexWrap:'wrap'}}>{[['all','All'],['robo','Robo Lift'],['frog','Frog Leap']].map(([k,label])=><Btn key={k} variant={filter===k?'mint':'light'} onPress={()=>setFilter(k)}>{label}</Btn>)}</View>{history.length>0&&!filtered.length&&<Txt color={C.muted}>No sessions for this game yet.</Txt>}{filtered.map(h=><LogRow item={h} key={h.id} onPress={()=>open(h)}/>)}{!history.length&&<Btn style={{alignSelf:'flex-start'}} onPress={()=>setPage('home')} icon="arcade">Choose a world</Btn>}</View>}
  </View></ScrollView></KeyboardAvoidingView>;
 }

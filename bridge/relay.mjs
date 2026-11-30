@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
+import { createSessionMonitor } from './sessionMonitor.mjs';
 const host = process.env.MYO_HOST || '127.0.0.1',
   port = Number(process.env.MYO_PORT || 8765);
 const server = new WebSocketServer({
@@ -12,6 +13,7 @@ const server = new WebSocketServer({
   perMessageDeflate: false
 });
 let worker;
+const monitor = createSessionMonitor();
 server.on('listening', () => {
   console.error('Sensor bridge listening on ws://' + host + ':' + port);
   worker = spawn(process.env.MYO_PYTHON || 'python3', [fileURLToPath(new URL('./acquire.py', import.meta.url)), ...process.argv.slice(2)], {
@@ -23,6 +25,7 @@ server.on('listening', () => {
   lines.on('line', line => {
     const preview = line.startsWith('{"kind":"preview",');
     for (const client of server.clients) {
+      if (client.control) continue;
       if (client.preview !== preview) continue;
       if (preview && client.bufferedAmount > 0) continue;
       if (client.bufferedAmount > 32000) {
@@ -39,6 +42,7 @@ server.on('listening', () => {
   worker.on('exit', code => stop(code ?? 0));
 });
 server.on('connection', (client, request) => {
+  if (monitor.handle(client, request)) return;
   client.preview = request.url === '/preview';
   client.on('error', () => client.terminate());
   client.on('message', () => client.close(1008, 'Read-only stream'));
@@ -47,6 +51,7 @@ let stopping = false;
 function stop(code) {
   if (stopping) return;
   stopping = true;
+  monitor.dispose();
   process.exitCode = code;
   for (const client of server.clients) client.terminate();
   worker?.kill();
