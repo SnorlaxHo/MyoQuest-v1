@@ -28,7 +28,8 @@ export function decode(text, previous) {
   const diagnostic =
     e?.source === 'sim' ||
     e?.source === 'bench' ||
-    e?.transport === 'serial';
+    e?.transport === 'serial' ||
+    e?.transport === 'ble';
   const emg = !diagnostic && e?.status === 'ok' && Number.isFinite(e.value) && e.value >= 0 && e.value <= 1 ? {
     status: 'ok',
     value: e.value
@@ -40,7 +41,7 @@ export function decode(text, previous) {
     emg.source = e.source;
   }
 
-  if (e?.transport === 'serial') {
+  if (e?.transport === 'serial' || e?.transport === 'ble') {
     emg.transport = e.transport;
   }
 
@@ -54,7 +55,8 @@ export function decode(text, previous) {
     }
   }
 
-  if (nonnegativeInteger(e?.adc) && e.adc <= 1023) {
+  const adcMax = e?.transport === 'ble' ? 4095 : 1023;
+  if (nonnegativeInteger(e?.adc) && e.adc <= adcMax) {
     emg.adc = e.adc;
   }
 

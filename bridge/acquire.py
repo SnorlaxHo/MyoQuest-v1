@@ -25,6 +25,24 @@ def envelope(data):
     return {"status": "ok", "value": adc / 4095}
 
 
+def ble_observation(data):
+    """Unverified BLE ADC data must never drive exercise scoring."""
+    decoded = envelope(data)
+
+    observation = {
+        "status": "invalid",
+        "source": "bench",
+        "transport": "ble",
+    }
+
+    if decoded["status"] == "ok":
+        adc, = struct.unpack("<H", data)
+        observation["adc"] = adc
+        observation["adc_fraction"] = decoded["value"]
+
+    return observation
+
+
 def project(landmarks, side, width, height):
     points = {}
     for name, index in zip(NAMES, SIDES[side]):
@@ -220,7 +238,7 @@ async def bluetooth(args, channels):
             if device is None:
                 raise RuntimeError("No matching EMG peripheral")
             async with BleakClient(device) as client:
-                await client.start_notify(CHARACTERISTIC, lambda _, data: channels.put("emg", envelope(data)))
+                await client.start_notify(CHARACTERISTIC, lambda _, data: channels.put("emg", ble_observation(data)))
                 while client.is_connected:
                     await asyncio.sleep(.2)
         except Exception as error:
@@ -315,7 +333,7 @@ if __name__ == "__main__":
     emg_input = parser.add_mutually_exclusive_group()
     emg_input.add_argument(
         "--ble", action="store_true",
-        help="Enable BLE envelope notifications"
+        help="Enable unverified BLE ADC bench observations"
     )
     emg_input.add_argument(
         "--serial-port",
