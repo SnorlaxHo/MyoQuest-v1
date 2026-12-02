@@ -12,6 +12,8 @@ import time
 
 SERVICE = "176f1000-e4e7-4c9a-b04d-eded841fa145"
 CHARACTERISTIC = "176f1001-e4e7-4c9a-b04d-eded841fa145"
+RMS_SERVICE = "176f3000-e4e7-4c9a-b04d-eded841fa145"
+RMS_CHARACTERISTIC = "176f3001-e4e7-4c9a-b04d-eded841fa145"
 SIDES = {"left": (7, 11, 13, 15, 23, 25, 27), "right": (8, 12, 14, 16, 24, 26, 28)}
 NAMES = ("ear", "shoulder", "elbow", "wrist", "hip", "knee", "ankle")
 
@@ -39,6 +41,53 @@ def ble_observation(data):
         adc, = struct.unpack("<H", data)
         observation["adc"] = adc
         observation["adc_fraction"] = decoded["value"]
+
+    return observation
+
+
+def rms_observation(data):
+    """Decode diagnostic RMS without enabling exercise scoring."""
+
+    observation = {
+        "status": "invalid",
+        "source": "bench",
+        "transport": "ble",
+        "protocol": "rms_v1",
+        "bench_valid": False,
+    }
+
+    if len(data) != 20:
+        observation["reason"] = "malformed_packet"
+        return observation
+
+    seq, device_us, count, gap, errors, raw, rms = (
+        struct.unpack("<IIIHHHH", data)
+    )
+
+    observation.update({
+        "packet_seq": seq,
+        "device_t_us": device_us,
+        "sample_count": count,
+        "max_gap_us": gap,
+        "adc_errors": errors,
+        "adc": raw,
+    })
+
+    if errors:
+        observation["reason"] = "adc_error"
+        return observation
+
+    if raw == 0 or raw >= 4095:
+        observation["reason"] = "adc_out_of_range"
+        return observation
+
+    if rms == 65535:
+        observation["reason"] = "rms_unavailable"
+        return observation
+
+    observation["adc_fraction"] = raw / 4095
+    observation["rms_adc_counts"] = rms / 10.0
+    observation["bench_valid"] = True
 
     return observation
 
@@ -228,17 +277,26 @@ def camera(args, channels, stopped):
 
 async def bluetooth(args, channels):
     from bleak import BleakClient, BleakScanner
+
+    use_rms = getattr(args, "ble_rms", False)
+
+    service_uuid = RMS_SERVICE if use_rms else SERVICE
+    characteristic_uuid = (
+        RMS_CHARACTERISTIC if use_rms else CHARACTERISTIC
+    )
+    decoder = rms_observation if use_rms else ble_observation
+
     while True:
         try:
             if args.ble_id:
                 device = await BleakScanner.find_device_by_address(args.ble_id, timeout=5)
             else:
                 device = await BleakScanner.find_device_by_filter(
-                    lambda _, ad: SERVICE in [s.lower() for s in (ad.service_uuids or [])], timeout=5)
+                    lambda _, ad: service_uuid in [s.lower() for s in (ad.service_uuids or [])], timeout=5)
             if device is None:
                 raise RuntimeError("No matching EMG peripheral")
             async with BleakClient(device) as client:
-                await client.start_notify(CHARACTERISTIC, lambda _, data: channels.put("emg", ble_observation(data)))
+                await client.start_notify(characteristic_uuid, lambda _, data: channels.put("emg", decoder(data)))
                 while client.is_connected:
                     await asyncio.sleep(.2)
         except Exception as error:
@@ -301,7 +359,7 @@ async def run(args):
             daemon=True,
         ).start()
 
-    ble = asyncio.create_task(bluetooth(args, channels)) if args.ble else None
+    ble = asyncio.create_task(bluetooth(args, channels)) if (args.ble or getattr(args, "ble_rms", False)) else None
     try:
         seq = 0
         preview_seq = None
@@ -334,6 +392,10 @@ if __name__ == "__main__":
     emg_input.add_argument(
         "--ble", action="store_true",
         help="Enable unverified BLE ADC bench observations"
+    )
+    emg_input.add_argument(
+        "--ble-rms", action="store_true",
+        help="Enable diagnostic wireless RMS observations"
     )
     emg_input.add_argument(
         "--serial-port",
