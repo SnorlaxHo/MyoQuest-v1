@@ -230,8 +230,13 @@ export function useSession({
       if (!frame.fresh) return;
       c.last = frame.at;
       const age = frame.at - c.start;
-      setProgress(Math.max(.001, Math.min(1, age / 2100)));
-      if (age > 1000) c.rows.push({
+
+      // Preserve timing for simulation and legacy inputs.
+      // Experimental RMS: 2 s settling + 3 s capture.
+      const settleMs = frame.rmsEvaluation ? 2000 : 1000;
+      const captureMs = frame.rmsEvaluation ? 5000 : 2100;
+      setProgress(Math.max(.001, Math.min(1, age / captureMs)));
+      if (age > settleMs) c.rows.push({
         ...frame.ang,
           emg: frame.value,
           ...(frame.rmsEvaluation ? {
@@ -239,7 +244,7 @@ export function useSession({
             rmsSession: frame.rmsSession
           } : {})
       });
-      if (age >= 2100) {
+      if (age >= captureMs) {
         r.capture = null;
         setProgress(0);
         if (c.rows.length < 12) {
@@ -264,7 +269,8 @@ export function useSession({
                   converted.rest,
                   converted.work,
                   game,
-                  fraction
+                  fraction,
+                    converted.rms
                 ),
                 rms: converted.rms
               });

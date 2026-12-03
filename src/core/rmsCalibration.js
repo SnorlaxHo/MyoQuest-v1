@@ -62,6 +62,50 @@ export function createRmsCalibration(rest, work) {
   };
 }
 
+// Experimental distribution-based RMS separation.
+// Not a physiological or clinical validation criterion.
+export function createSeparatedRmsCalibration(rest, work) {
+  const a = summarize(rest);
+  const b = summarize(work);
+
+  const q = (rows, p) => {
+    const sorted = [...rows].sort((x,y) => x-y);
+    return sorted[Math.floor((sorted.length-1)*p)];
+  };
+
+  const span = b.median - a.median;
+  const minimum = Math.max(1, 3*a.spread);
+  const noiseFloor = q(rest,.9) + minimum;
+  const workP20 = q(work,.2);
+
+  const activeFraction =
+    work.filter(x => x > noiseFloor).length / work.length;
+
+  if (span < minimum || workP20 <= noiseFloor) {
+    throw Error(
+      'RMS separation insufficient' +
+      ' | Rest: '+a.median.toFixed(2) +
+      ' | Work: '+b.median.toFixed(2) +
+      ' | Noise floor: '+noiseFloor.toFixed(2) +
+      ' | Work P20: '+workP20.toFixed(2) +
+      ' | Above floor: '+(activeFraction*100).toFixed(1)+'%'
+    );
+  }
+
+  return {
+    rest: a.median,
+    work: b.median,
+    span,
+    restSpread: a.spread,
+    workSpread: b.spread,
+    noiseFloor,
+    workP20,
+    activeFraction,
+    method: 'distribution-v1',
+    units: 'ADC counts'
+  };
+}
+
 export function normalizeRms(rms, cal) {
   if (!validRms(rms) ||
       !cal ||
@@ -167,7 +211,7 @@ export function calibrateRmsRows(rest, work) {
     throw Error('Sensor connection changed. Recalibrate.');
   }
 
-  const calibration = createRmsCalibration(
+  const calibration = createSeparatedRmsCalibration(
     rest.map(row => row.rms),
     work.map(row => row.rms)
   );

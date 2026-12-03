@@ -114,6 +114,8 @@ export default function Preparation({
     cal={s.cal}
     compact={wide}
     horizontal={wide&&!threeColumns}
+    balanced={threeColumns}
+    plotHeight={threeColumns&&!compactPrep?44:undefined}
     showSkeleton={false}
     style={threeColumns?{flex:1}:undefined}
   />;

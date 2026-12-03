@@ -142,9 +142,22 @@ export default function Signals({
   compact=false,
   showSkeleton=true,
   horizontal=false,
+  balanced=false,
+  plotHeight,
   style
 }){
  const spec=GAMES[game],src=MODES[mode];
+
+  const Body = balanced ? View : React.Fragment;
+
+  const bodyProps = balanced ? {
+    style:{
+      flexGrow:1,
+      flexShrink:0,
+      justifyContent:'space-evenly',
+      gap:compact?4:7
+    }
+  } : {};
  return <View testID="signal-monitor" style={[{
     borderRadius:15,
     backgroundColor:panel,
@@ -154,8 +167,10 @@ export default function Signals({
  <View style={{...row,justifyContent:'space-between',flexWrap:'wrap'}}><Kicker color={soft}>{src.pose==='sim'?'Simulated':'Bridge input'} pose</Kicker><Txt size={16} weight="700" color={pale}>{angleSummary(frame,game)}</Txt></View>
  {showSkeleton&&<View style={{height:compact?66:155,justifyContent:'center',alignItems:'center'}}>{frame.ang?<Skeleton pose={frame.pose} game={game} cal={cal}/>:<Txt color={soft}>Awaiting side view</Txt>}</View>}
  <View style={{height:1,backgroundColor:'#546C5D'}}/>
+
+  <Body {...bodyProps}>
  <View style={{...row,flexWrap:'wrap',justifyContent:'space-between'}}><Kicker color={soft}>{spec.muscle} · {src.emg==='sim'?'Simulated':'Bridge input'} EMG</Kicker><Status state={frame.state}/></View>
- <Timeline {...{frame,game,cal,compact,horizontal}}/>
+ <Timeline {...{frame,game,cal,compact,horizontal,plotHeight}}/>
  {frame.rmsEvaluation &&
     <View style={{
       backgroundColor:'#192F28',
@@ -181,6 +196,8 @@ export default function Signals({
 
   {mode!=='sim'&&!frame.rmsEvaluation&&
     <BenchRms frame={frame} compact={compact}/>}
+
+  </Body>
 
  </View>;
 }

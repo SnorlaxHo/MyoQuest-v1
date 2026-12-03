@@ -125,7 +125,7 @@ function useMonitor(){
 
             const key=session.game+'/'
               +session.mode+'/'
-              +(session.stage==='play'?'play':'calibration');
+              +(session.stage==='play'?'play':'calibration')+'/' +(session.emgSource??'legacy');
 
             if(identity!==key){
               identity=key;
@@ -323,7 +323,8 @@ function useAcquisition(){
 
         const good=et&&et.age_ms<=300
           &&e?.protocol==='rms_v1'
-          &&e?.bench_valid===true
+          &&(e?.bench_valid===true ||
+             e?.rms_eval_valid===true)
           &&Number.isFinite(e.rms_adc_counts);
 
         rmsHistory=append(rmsHistory,{
@@ -646,10 +647,16 @@ export default function ControlCenter(){
 
   const rmsBench=emg?.protocol==='rms_v1';
 
+  const rmsModeLabel=emg?.source==='rms-eval'
+    ? 'RMS Evaluation'
+    : 'RMS Bench';
+
    const emgStatus=rmsBench
-     ? acquisition.benchFresh&&emg?.bench_valid
-       ? 'RMS Bench / '+display(emg.rms_adc_counts,2)
-       : 'RMS Bench / Awaiting signal'
+     ? acquisition.benchFresh&&
+        (emg?.bench_valid===true ||
+         emg?.rms_eval_valid===true)
+       ? rmsModeLabel+' / '+display(emg.rms_adc_counts,2)
+       : rmsModeLabel+' / Awaiting signal'
      :bleBench
     ?benchAdc!==null
       ?'BLE Bench / '+benchAdc
@@ -700,7 +707,8 @@ export default function ControlCenter(){
 
   const rmsValue=acquisition.benchFresh
     &&emg?.protocol==='rms_v1'
-    &&emg?.bench_valid===true
+    &&(emg?.bench_valid===true ||
+        emg?.rms_eval_valid===true)
     ?emg.rms_adc_counts:null;
 
   const rmsMax=Math.max(10,Math.ceil(
@@ -711,6 +719,13 @@ export default function ControlCenter(){
         .filter(Number.isFinite)
     )/10
   )*10);
+
+  const experimentalEmg=
+    s?.page==='session' &&
+    s?.mode==='full' &&
+    s?.emgSource==='rms-normalized-experimental';
+
+  const showActivation=simulatedEmg||experimentalEmg;
 
   const emgValue=current&&s.valid
     ?display(s.emg,3,' a.u.'):'—';
@@ -984,30 +999,34 @@ export default function ControlCenter(){
         <SignalChart
           label={simulatedEmg
             ?'SIMULATED MUSCLE ACTIVATION'
-            :'MUSCLE ACTIVATION / UNVERIFIED'}
-          value={simulatedEmg?emgValue:'—'}
+            :experimentalEmg
+              ?'MUSCLE ACTIVATION / EXPERIMENTAL'
+              :'MUSCLE ACTIVATION / UNVERIFIED'}
+          value={showActivation?emgValue:'—'}
           detail={
             (spec?.muscle||'EMG')+' · '
             +(mode?.emg==='sim'
               ?'Simulated EMG'
               :mode?.emg==='live'
-                ?'Bridge input · physical verification pending'
+                ?experimentalEmg
+                ?'Experimental normalized RMS · Not clinically validated'
+                :'Bridge input · physical verification pending'
                 :'No active input mode')
             +(s?.threshold!=null
               ?' · Threshold '+display(s.threshold,3)
               :'')
           }
-          history={simulatedEmg?monitor.history:[]}
+          history={showActivation?monitor.history:[]}
           series={[{key:'emg',color:C.mint}]}
-          threshold={simulatedEmg?s?.threshold:null}
+          threshold={showActivation?s?.threshold:null}
           max={1}
           height={chartHeight}
         />
 
         <SignalChart
-          label="WIRELESS RMS / BENCH"
+          label={emg?.source==='rms-eval' ? 'WIRELESS RMS / EVALUATION' : 'WIRELESS RMS / BENCH'}
           value={display(rmsValue,2,' counts')}
-          detail="Physical input / Diagnostic only / Not scored"
+          detail={emg?.source==='rms-eval' ? 'Experimental RMS / Calibration required for scoring' : 'Physical input / Diagnostic only / Not scored'}
           history={acquisition.rmsHistory??[]}
           series={[{key:'rms',color:C.lime}]}
           max={rmsMax}
@@ -1039,11 +1058,15 @@ export default function ControlCenter(){
         Observed update rates, not hardware sampling rates.
         Sample offset is not network latency.
         {bleBench
-          ?' | BLE Bench: '+(
+          ?(emg?.source==='rms-eval'
+            ?' | BLE RMS Evaluation: '
+            :' | BLE Bench: ')+(
             benchAdc===null
               ?'No valid ADC'
               :benchAdc+'/4095 · '+(benchAdc/4095).toFixed(3)
-          )+' · Scoring disabled'
+          )+(emg?.source==='rms-eval'
+            ?' · Scoring requires valid calibration'
+            :' · Scoring disabled')
           :''}
       </Txt>
 

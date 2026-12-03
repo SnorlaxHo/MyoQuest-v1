@@ -110,6 +110,8 @@ for (const game of ['robo','frog']) {
       // 2. Capture raw resting RMS.
       await act(async()=>current.capture());
       await tick(46);
+      assert.equal(current.stage,'rest');
+      await tick(60);
       assert.equal(current.stage,'work');
 
       // 3. Capture raw active RMS.
@@ -118,6 +120,8 @@ for (const game of ['robo','frog']) {
 
       await act(async()=>current.capture());
       await tick(46);
+      assert.equal(current.stage,'work');
+      await tick(60);
       await tick(5);
 
       assert.equal(current.stage,'ready');

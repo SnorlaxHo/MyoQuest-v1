@@ -45,7 +45,12 @@ export function exerciseSnapshot(s,game,mode){
     main:valid?number(s.frame.ang?.main,0,180):null,
     hip:valid?number(s.frame.ang?.hip,0,180):null,
     emg:valid?number(s.frame.value,0,1):null,
-    threshold:number(s.cal?.threshold,0,1)
+    threshold:number(s.cal?.threshold,0,1),
+    ...(mode==='full' &&
+        s.frame.rmsEvaluation===true &&
+        s.cal?.rms?.method==='distribution-v1'
+      ? {emgSource:'rms-normalized-experimental'}
+      : {})
   };
 }
 

@@ -55,6 +55,15 @@ export function validateSnapshot(d){
   }
 
   const active = d.page==='session';
+
+  if(d.emgSource!=null && (
+    d.emgSource!=='rms-normalized-experimental' ||
+    !active ||
+    d.mode!=='full' ||
+    !numeric(d.threshold,0,1)
+  )){
+    return null;
+  }
   const result = d.page==='result' && d.stage==='complete';
 
   const reps = active || result ? d.reps??null : null;
@@ -76,7 +85,10 @@ export function validateSnapshot(d){
     main:active&&d.valid?d.main??null:null,
     hip:active&&d.valid?d.hip??null:null,
     emg:active&&d.valid?d.emg??null:null,
-    threshold:active?d.threshold??null:null
+    threshold:active?d.threshold??null:null,
+    ...(active && d.emgSource==='rms-normalized-experimental'
+      ? {emgSource:d.emgSource}
+      : {})
   };
 }
 

@@ -17,7 +17,23 @@ export function invalidate(s, message) {
   };
 }
 const median = xs => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-export function profile(rest, work, game, sensitivity = .35) {
+export function profile(
+  rest, work, game, sensitivity = .35, rmsCalibration = null
+) {
+  const distributionRms =
+    rmsCalibration?.method === 'distribution-v1';
+
+  if (distributionRms && (
+    !Number.isFinite(rmsCalibration.noiseFloor) ||
+    !Number.isFinite(rmsCalibration.rest) ||
+    !Number.isFinite(rmsCalibration.span) ||
+    rmsCalibration.span <= 0 ||
+    !Number.isFinite(rmsCalibration.workP20) ||
+    rmsCalibration.workP20 <= rmsCalibration.noiseFloor
+  )) {
+    throw Error('Invalid RMS separation profile');
+  }
+
   const summarize = rows => ({
     main: median(rows.map(x => x.main)),
     hip: median(rows.map(x => x.hip)),
@@ -32,7 +48,11 @@ export function profile(rest, work, game, sensitivity = .35) {
       const values = rows.map(row => row[key]).sort((x, y) => x - y);
       if (!values.every(Number.isFinite)) throw Error('Invalid capture. Check both input channels.');
       const spread = values[Math.floor(values.length * .9)] - values[Math.floor(values.length * .1)];
-      if (spread > (key === 'emg' ? .22 : 12)) throw Error('Signal varied during capture. Hold a comfortable, steady position and try again.');
+      const validatedWorkRms =
+        distributionRms && rows === work && key === 'emg';
+
+      if (!validatedWorkRms &&
+          spread > (key === 'emg' ? .22 : 12)) throw Error('Signal varied during capture. Hold a comfortable, steady position and try again.');
     }
   }
   if (a.main - b.main < 18 || game === 'frog' && a.hip - b.hip < 12) throw Error('Positions looked too similar. Check your side view and repeat within a comfortable range.');
@@ -40,7 +60,16 @@ export function profile(rest, work, game, sensitivity = .35) {
   return {
     rest: a,
     work: b,
-    threshold: a.emg + (b.emg - a.emg) * sensitivity
+    threshold: Math.max(
+      a.emg + (b.emg - a.emg) * sensitivity,
+      distributionRms
+        ? clamp(
+            (rmsCalibration.noiseFloor -
+             rmsCalibration.rest) /
+             rmsCalibration.span
+          )
+        : 0
+    )
   };
 }
 export function travel(ang, cal, returning = false) {

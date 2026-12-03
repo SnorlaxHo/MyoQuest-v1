@@ -11,7 +11,7 @@ const cream='#FFF4D7';
 const sage='#DDE994';
 const peach='#F1B887';
 
-function Plot({label,max,lines,threshold,compact,horizontal}){
+function Plot({label,max,lines,threshold,compact,horizontal,plotHeight}){
   return <View style={{
     gap:3,
     minWidth:0,
@@ -20,7 +20,7 @@ function Plot({label,max,lines,threshold,compact,horizontal}){
     <Txt color={cream} size={13} weight="700">{label}</Txt>
     <Svg
       width="100%"
-      height={compact?34:54}
+      height={plotHeight??(compact?34:54)}
       viewBox="0 0 280 62"
       preserveAspectRatio="none"
     >
@@ -44,7 +44,7 @@ function Plot({label,max,lines,threshold,compact,horizontal}){
 }
 
 export default function Timeline({
-  frame,game,cal,compact=false,horizontal=false
+  frame,game,cal,compact=false,horizontal=false,plotHeight
 }){
   const {pose,emg}=frame.window;
   const [prev,last]=pose.slice(-2);
@@ -88,7 +88,7 @@ export default function Timeline({
           (game==='frog'?' · Hip dashed':'')}
         max={180}
         lines={lines}
-        {...{compact,horizontal}}
+        {...{compact,horizontal,plotHeight}}
       />
       <Plot
         label={'EMG 0–1 a.u.'+
@@ -96,7 +96,7 @@ export default function Timeline({
         max={1}
         threshold={cal?.threshold}
         lines={[[pathFor(emg,'value',frame.at,1),sage]]}
-        {...{compact,horizontal}}
+        {...{compact,horizontal,plotHeight}}
       />
     </View>
 
