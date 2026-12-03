@@ -39,7 +39,17 @@ export function createRmsCalibration(rest, work) {
   );
 
   if (span < minimum) {
-    throw Error('RMS calibration ranges overlap');
+    throw Error(
+      'RMS calibration ranges overlap'+
+      ' | Rest: '+a.median.toFixed(2)+
+      ' | Work: '+b.median.toFixed(2)+
+      ' | Rest spread: '+a.spread.toFixed(2)+
+      ' | Work spread: '+b.spread.toFixed(2)+
+      ' | Delta: '+span.toFixed(2)+
+      ' | Required: '+minimum.toFixed(2)+
+      ' | Rest N: '+rest.length+
+      ' | Work N: '+work.length
+    );
   }
 
   return {

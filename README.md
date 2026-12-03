@@ -102,7 +102,8 @@ Replace MACBOOK_IP with the actual local IP address.
 Live MediaPipe is the verified camera-based demonstration mode.
 
 Physical RMS bench measurements are displayed independently.
-They are not used for scoring in the current release.
+Bench-mode observations are excluded from scoring.
+An experimental RMS evaluation pathway is implemented and tested with synthetic input.
 
 ## 6. Signal Processing
 
@@ -144,7 +145,9 @@ Recorded development verification: 2026-12-03.
 
 | Test | Result |
 | --- | --- |
-| JavaScript automated tests | 127/127 PASS |
+| JavaScript automated tests | 129/129 PASS |
+| Python automated tests | 18/18 PASS |
+| Total automated tests | 147/147 PASS |
 | Live MediaPipe gameplay | Verified on iPad |
 | Wireless RMS acquisition | Verified off-body |
 | RMS normalization | Verified |
@@ -217,3 +220,80 @@ The current wireless hardware demonstration is off-body.
 Earlier development documentation is retained in docs/
 and HANDOFF_UI_HEALTHCARE.md. Where descriptions differ,
 this README represents the current verification status.
+
+## 12. Experimental RMS Evaluation and Diagnostics
+
+Updated: 2026-12-03.
+
+### Implemented features
+
+- Experimental RMS evaluation input pathway
+- Measured-reference RMS calibration algorithm
+- Sensor-session identity validation
+- Pose and RMS multimodal scoring
+- 60-second gameplay time limit
+- Detailed RMS calibration rejection diagnostics
+- Mirrored camera preview and landmark overlay
+- Local RMS CSV recording and JSON summary
+
+### Calibration diagnostics
+
+The application reports:
+
+- Rest and work RMS medians
+- Rest and work P90-P10 spreads
+- Observed and required RMS separation
+- Calibration sample counts
+
+The separation criterion is an experimental engineering
+parameter, not a clinically validated threshold.
+
+### RMS recording tool
+
+Offline analysis self-test:
+
+    node scripts/rms-record.mjs --self-test
+
+Diagnostic recording with a running local bridge:
+
+    node scripts/rms-record.mjs
+
+Controls:
+
+- A: Mark test interval A
+- B: Mark test interval B
+- Q: Finish recording and generate summary
+
+Output directory:
+
+    ~/Desktop/MyoQuest-RMS-Logs/
+
+The recorder saves timestamped RMS observations, ADC
+metadata and calibration statistics in CSV and JSON.
+
+Recorded RMS observations are not raw 1,000 Hz EMG
+waveforms. Manual interval labels are not synchronized
+automatically with application calibration.
+
+### Latest verification
+
+- JavaScript automated tests: 129/129 PASS
+- Python automated tests: 18/18 PASS
+- Total automated tests: 147/147 PASS
+- Additional RMS analysis checks: 6/6 PASS
+- Additional RMS robustness checks: 8/8 PASS
+
+The experimental evaluation pathway has passed
+synthetic-input integration tests.
+
+Physical RMS streaming has been demonstrated.
+Physiological calibration remains unresolved because
+the measured reference separation was insufficient
+under the current calibration criterion.
+
+Human-connected electrical safety, physiological
+measurement validity and physical EMG-based scoring
+remain unverified.
+
+The gameplay time limit is not an electrical
+safety control.
