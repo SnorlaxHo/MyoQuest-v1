@@ -86,7 +86,7 @@ Current filtered RMS firmware:
 
     hardware/MyoQuestRMSFiltered/MyoQuestRMSFiltered.ino
 
-Earlier firmware is retained for development history.
+Earlier firmware versions are available in Git history.
 
 The acquisition hardware is experimental and has
 not undergone medical electrical safety certification.
@@ -335,11 +335,13 @@ criterion are separate from in-app calibration.
 The current implementation uses App.js, src/,
 bridge/ and the filtered RMS firmware.
 
-Snack/, Play-MyoQuest.html and earlier firmware
-are historical development artifacts.
+The main branch contains the final implementation,
+required dependencies, firmware and verification code.
 
-Where older documentation differs, this README
-describes the current implementation status.
+Historical prototypes and development documentation
+are preserved in the repository history before cleanup:
+
+[Development snapshot (b36bc53)](https://github.com/SnorlaxHo/MyoQuest-v1/tree/b36bc53)
 
 ## 14. Limitations
 
@@ -364,5 +366,5 @@ describes the current implementation status.
 - ESP-IDF: https://docs.espressif.com/
 - Bleak: https://bleak.readthedocs.io/
 
-Dependency notices and previous development
-documentation are retained in docs/.
+Dependency notices are retained in
+docs/DEPENDENCY-NOTICES.txt.
