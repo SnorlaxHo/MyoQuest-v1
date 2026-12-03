@@ -209,6 +209,7 @@ def make_preview(cv2, bgr, pose):
     )
 
     # Transform normalized landmarks into the crop coordinate system.
+    image = cv2.flip(image, 1)
     points = {}
 
     for name, p in (pose or {}).get("points", {}).items():
@@ -220,7 +221,7 @@ def make_preview(cv2, bgr, pose):
 
         if 0 <= x <= 1 and 0 <= y <= 1:
             points[name] = {
-                "x": x,
+                "x": 1.0 - x,
                 "y": y,
                 "v": p["v"]
             }
