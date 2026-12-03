@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { clamp, MODES } from '../core/catalog.js';
 import { angles, simPose } from '../core/pose.js';
 import { connect } from './bridge.js';
+import {createBenchNormalizer} from '../core/rmsCalibration.js';
 import {
   channelObservation,
   isNewObservation,
@@ -26,6 +27,7 @@ export const emptySignal = () => ({
   benchRms: null,
   benchTrace: [],
   benchConnected: false,
+  benchDiagnostic: null,
   window: emptyWindow(),
   link: 'Offline'
 });
@@ -49,7 +51,8 @@ export function useSignals({
   useEffect(() => {
     if (!active) {
       setFrame(previous => ({ ...previous, state: 'paused', fresh: false, valid: false,
-        benchRms: null, benchTrace: [], benchConnected: false }));
+        benchRms: null, benchTrace: [],
+        benchConnected: false, benchDiagnostic: null }));
       return;
     }
     let packet = null,
@@ -64,6 +67,7 @@ export function useSignals({
       filterAt = null;
     let window = emptyWindow();
     let benchTrace = [];
+    const benchNormalizer = createBenchNormalizer();
     let trace = [],
       cancel = null;
     const sources = MODES[mode];
@@ -179,6 +183,12 @@ export function useSignals({
         ? physical.rms_adc_counts
         : null;
 
+      const benchDiagnostic = benchConnected
+        ? benchNormalizer.observe(
+            physical.packet_seq, benchRms
+          )
+        : benchNormalizer.reset();
+
       benchTrace = [...benchTrace.slice(-69), benchRms];
 
       trace = [...trace.slice(-69), smooth];
@@ -200,6 +210,7 @@ export function useSignals({
         benchRms,
         benchTrace,
         benchConnected,
+        benchDiagnostic,
         trace,
         link
       });

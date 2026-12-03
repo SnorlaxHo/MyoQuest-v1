@@ -66,3 +66,74 @@ export function normalizeRms(rms, cal) {
     Math.min(1,(rms-cal.rest)/cal.span)
   );
 }
+
+
+// Off-body diagnostic normalization.
+// Synthetic reference; never used for scoring.
+export function createBenchNormalizer() {
+  let rows = [];
+  let lastSeq = null;
+  let cal = null;
+  let value = null;
+  let error = false;
+
+  function snapshot() {
+    return {
+      count: rows.length,
+      baseline: cal?.rest ?? null,
+      reference: cal?.work ?? null,
+      value,
+      error,
+      source: 'bench',
+      referenceType: 'synthetic'
+    };
+  }
+
+  function reset() {
+    rows = [];
+    lastSeq = null;
+    cal = null;
+    value = null;
+    error = false;
+    return snapshot();
+  }
+
+  function observe(seq, rms) {
+    if (!Number.isSafeInteger(seq) ||
+        seq < 0 || !validRms(rms)) {
+      return reset();
+    }
+
+    if (lastSeq !== null && seq < lastSeq) {
+      reset();
+    }
+
+    if (seq === lastSeq) return snapshot();
+
+    lastSeq = seq;
+
+    if (!cal && !error) {
+      rows.push(rms);
+
+      if (rows.length >= 40) {
+        const sorted = [...rows].sort((a,b)=>a-b);
+        const median = sorted[19];
+
+        try {
+          cal = createRmsCalibration(
+            rows,
+            Array(20).fill(median+100)
+          );
+        } catch {
+          error = true;
+        }
+      }
+    }
+
+    value = cal ? normalizeRms(rms,cal) : null;
+
+    return snapshot();
+  }
+
+  return {observe, reset};
+}

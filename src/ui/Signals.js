@@ -48,6 +48,15 @@ export function angleSummary(frame,game){
 }
 export function BenchRms({frame,compact=false}) {
   const connected = frame.benchConnected === true;
+  const diagnostic = frame.benchDiagnostic;
+
+  const normText = !connected
+    ? 'Test norm: —'
+    : diagnostic?.error
+      ? 'Baseline unstable'
+      : Number.isFinite(diagnostic?.value)
+        ? 'Test norm (+100): '+diagnostic.value.toFixed(3)
+        : 'Baseline '+(diagnostic?.count??0)+'/40';
   const values = frame.benchTrace ?? [];
   const valid = values.filter(Number.isFinite);
   const ceiling = Math.max(
@@ -98,7 +107,7 @@ export function BenchRms({frame,compact=false}) {
       <Txt size={compact?19:23} weight="700" color={pale}>
         {connected?frame.benchRms.toFixed(2):'--'}
       </Txt>
-      <Txt size={11} color={soft}>ADC counts</Txt>
+      <Txt size={11} color={soft}>ADC counts · 0–{ceiling}</Txt>
     </View>
 
     <Svg width="100%" height={compact?26:50}
@@ -119,10 +128,10 @@ export function BenchRms({frame,compact=false}) {
       flexWrap:'wrap'
     }}>
       <Txt size={10} color={soft}>
-        Scale: 0 - {ceiling}
+        {normText}
       </Txt>
       <Txt size={10} weight="700" color={soft}>
-        Diagnostic only / Not scored
+        Not scored
       </Txt>
     </View>
   </View>;
