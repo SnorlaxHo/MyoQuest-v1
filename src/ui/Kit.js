@@ -13,7 +13,7 @@ const paths={
   box:'M3 7l9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10',
   flag:'M5 21V3l7 2 7-2v11l-7 2-7-2',close:'M5 5l14 14M19 5 5 19'
 };
-export function Icon({name,size=18,color=C.ink}){return <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}><Path d={paths[name]} fill="none" stroke={color} strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round"/></Svg>}
+export function Icon({name,size=18,color=C.ink}){return <Svg width={size} height={size} viewBox="0 0 24 24" {...(Platform.OS==='web'?{'aria-hidden':true}:{accessible:false})}><Path d={paths[name]} fill="none" stroke={color} strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round"/></Svg>}
 export function Brand(){return <View style={{flexDirection:'row',alignItems:'center',gap:9}}>
 <Svg width={37} height={37} viewBox="0 0 40 40"><Rect width="40" height="40" rx="11" fill={C.ink}/><Path d="M7 27L14 12H19L22 21L26 12H31L23 29H19L16 20L12 29Z" fill={C.mint}/><Circle cx="32" cy="8" r="2" fill="#EEAB76"/></Svg>
 <Txt size={23} weight="800" style={{letterSpacing:-1.1}}>MyoQuest</Txt></View>}

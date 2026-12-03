@@ -46,6 +46,88 @@ export function angleSummary(frame,game){
  const a=frame.ang;
  return GAMES[game].joint+' '+(a?Math.round(a.main)+'°':'—')+(game==='frog'?'  ·  Hip '+(a?Math.round(a.hip)+'°':'—'):'');
 }
+export function BenchRms({frame,compact=false}) {
+  const connected = frame.benchConnected === true;
+  const values = frame.benchTrace ?? [];
+  const valid = values.filter(Number.isFinite);
+  const ceiling = Math.max(
+    10,
+    Math.ceil(Math.max(0,...valid)/10)*10
+  );
+
+  let started = false;
+  const segments = [];
+
+  values.forEach((value,index)=>{
+    if(!Number.isFinite(value)){
+      started=false;
+      return;
+    }
+
+    const x=index*240/Math.max(1,values.length-1);
+    const y=40-Math.min(1,value/ceiling)*36;
+
+    segments.push(
+      (started?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)
+    );
+
+    started=true;
+  });
+
+  return <View
+    testID="wireless-rms-monitor"
+    style={{
+      backgroundColor:'#192F28',
+      borderRadius:10,
+      padding:compact?7:10,
+      gap:3
+    }}>
+    <View style={{
+      ...row,
+      justifyContent:'space-between',
+      flexWrap:'wrap'
+    }}>
+      <Kicker color={soft}>Wireless RMS / Bench</Kicker>
+      <Txt size={11} weight="700"
+        color={connected?lime:'#F4C39B'}>
+        {connected?'Receiving':'Awaiting sensor'}
+      </Txt>
+    </View>
+
+    <View style={{...row,justifyContent:'space-between'}}>
+      <Txt size={compact?19:23} weight="700" color={pale}>
+        {connected?frame.benchRms.toFixed(2):'--'}
+      </Txt>
+      <Txt size={11} color={soft}>ADC counts</Txt>
+    </View>
+
+    <Svg width="100%" height={compact?35:50}
+      viewBox="0 0 240 44"
+      preserveAspectRatio="none">
+      {[4,16,28,40].map(y=>
+        <Line key={y} x1="0" x2="240"
+          y1={y} y2={y}
+          stroke="#425B50" strokeDasharray="3 4"/>
+      )}
+      <Path d={segments.join(' ')}
+        stroke={lime} strokeWidth="1.8" fill="none"/>
+    </Svg>
+
+    <View style={{
+      ...row,
+      justifyContent:'space-between',
+      flexWrap:'wrap'
+    }}>
+      <Txt size={10} color={soft}>
+        Scale: 0 - {ceiling}
+      </Txt>
+      <Txt size={10} weight="700" color={soft}>
+        Diagnostic only / Not scored
+      </Txt>
+    </View>
+  </View>;
+}
+
 export default function Signals({
   frame,game,mode,cal,
   compact=false,
@@ -65,6 +147,7 @@ export default function Signals({
  <View style={{height:1,backgroundColor:'#546C5D'}}/>
  <View style={{...row,flexWrap:'wrap',justifyContent:'space-between'}}><Kicker color={soft}>{spec.muscle} · {src.emg==='sim'?'Simulated':'Bridge input'} EMG</Kicker><Status state={frame.state}/></View>
  <Timeline {...{frame,game,cal,compact,horizontal}}/>
+ {mode!=='sim'&&<BenchRms frame={frame} compact={compact}/>}
 
  </View>;
 }

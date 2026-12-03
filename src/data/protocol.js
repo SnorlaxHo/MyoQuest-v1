@@ -66,6 +66,46 @@ export function decode(text, previous) {
     emg.adc_fraction = e.adc_fraction;
   }
 
+  if (
+    e?.source === 'bench' &&
+    e?.transport === 'ble' &&
+    e?.protocol === 'rms_v1'
+  ) {
+    emg.protocol = 'rms_v1';
+
+    for (const key of [
+      'packet_seq',
+      'device_t_us',
+      'sample_count',
+      'max_gap_us',
+      'adc_errors'
+    ]) {
+      if (nonnegativeInteger(e[key])) {
+        emg[key] = e[key];
+      }
+    }
+
+    emg.bench_valid =
+      e.bench_valid === true &&
+      e.adc_errors === 0 &&
+      nonnegativeInteger(e.packet_seq) &&
+      nonnegativeInteger(e.device_t_us) &&
+      nonnegativeInteger(e.sample_count) &&
+      Number.isInteger(e.adc) &&
+      e.adc > 0 &&
+      e.adc < 4095 &&
+      Number.isFinite(e.rms_adc_counts) &&
+      e.rms_adc_counts >= 0 &&
+      e.rms_adc_counts <= 2047.5;
+
+    if (emg.bench_valid) {
+      emg.rms_adc_counts = e.rms_adc_counts;
+    }
+
+    emg.status = 'invalid';
+    emg.value = null;
+  }
+
   const result = {
     seq: d.seq,
     t: d.t,

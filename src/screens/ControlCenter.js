@@ -581,7 +581,13 @@ export default function ControlCenter(){
     ||emg?.source==='sim'
     ||emg?.source==='bench';
 
-  const emgStatus=bleBench
+  const rmsBench=emg?.protocol==='rms_v1';
+
+   const emgStatus=rmsBench
+     ? acquisition.benchFresh&&emg?.bench_valid
+       ? 'RMS Bench / '+display(emg.rms_adc_counts,2)
+       : 'RMS Bench / Awaiting signal'
+     :bleBench
     ?benchAdc!==null
       ?'BLE Bench / '+benchAdc
       :'BLE Bench / No valid ADC'

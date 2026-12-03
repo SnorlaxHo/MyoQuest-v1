@@ -23,6 +23,9 @@ export const emptySignal = () => ({
   emgTiming: null,
   pairSkew: null,
   trace: [],
+  benchRms: null,
+  benchTrace: [],
+  benchConnected: false,
   window: emptyWindow(),
   link: 'Offline'
 });
@@ -45,7 +48,8 @@ export function useSignals({
   const [frame, setFrame] = useState(emptySignal);
   useEffect(() => {
     if (!active) {
-      setFrame(previous => ({ ...previous, state: 'paused', fresh: false, valid: false }));
+      setFrame(previous => ({ ...previous, state: 'paused', fresh: false, valid: false,
+        benchRms: null, benchTrace: [], benchConnected: false }));
       return;
     }
     let packet = null,
@@ -59,6 +63,7 @@ export function useSignals({
       lastPair = null,
       filterAt = null;
     let window = emptyWindow();
+    let benchTrace = [];
     let trace = [],
       cancel = null;
     const sources = MODES[mode];
@@ -156,6 +161,26 @@ export function useSignals({
         };
       }
 
+      const physical = packet?.emg;
+      const benchTiming = packet?.timing?.emg;
+
+      const benchConnected = !!(
+        mode !== 'sim' &&
+        physical?.protocol === 'rms_v1' &&
+        physical?.bench_valid === true &&
+        Number.isFinite(physical.rms_adc_counts) &&
+        Number.isFinite(packetReceivedAt) &&
+        benchTiming &&
+        benchTiming.age_ms +
+          Math.max(0, at - packetReceivedAt) <= 300
+      );
+
+      const benchRms = benchConnected
+        ? physical.rms_adc_counts
+        : null;
+
+      benchTrace = [...benchTrace.slice(-69), benchRms];
+
       trace = [...trace.slice(-69), smooth];
       const state = smooth === null ? status === 'ok' ? 'invalid' : status : smooth >= (th ?? .25) ? 'active' : 'inactive';
       window = updateWindow(window, {at, ang, value:mode==='pose' && !ang ? null : smooth, poseFresh, emgFresh, poseTiming, emgTiming});
@@ -172,6 +197,9 @@ export function useSignals({
         poseTiming,
         emgTiming,
         pairSkew: pairSkewMs(poseTiming, emgTiming),
+        benchRms,
+        benchTrace,
+        benchConnected,
         trace,
         link
       });
