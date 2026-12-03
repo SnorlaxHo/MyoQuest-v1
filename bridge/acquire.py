@@ -9,6 +9,7 @@ import struct
 import sys
 import threading
 import time
+import uuid
 
 SERVICE = "176f1000-e4e7-4c9a-b04d-eded841fa145"
 CHARACTERISTIC = "176f1001-e4e7-4c9a-b04d-eded841fa145"
@@ -89,6 +90,13 @@ def rms_observation(data):
     observation["rms_adc_counts"] = rms / 10.0
     observation["bench_valid"] = True
 
+    return observation
+
+
+def rms_evaluation_observation(data, session):
+    observation = rms_observation(data)
+    observation["source"] = "rms-eval"
+    observation["rms_session"] = session
     return observation
 
 
@@ -278,7 +286,8 @@ def camera(args, channels, stopped):
 async def bluetooth(args, channels):
     from bleak import BleakClient, BleakScanner
 
-    use_rms = getattr(args, "ble_rms", False)
+    evaluation = getattr(args, "ble_rms_eval", False)
+    use_rms = getattr(args, "ble_rms", False) or evaluation
 
     service_uuid = RMS_SERVICE if use_rms else SERVICE
     characteristic_uuid = (
@@ -296,7 +305,18 @@ async def bluetooth(args, channels):
             if device is None:
                 raise RuntimeError("No matching EMG peripheral")
             async with BleakClient(device) as client:
-                await client.start_notify(characteristic_uuid, lambda _, data: channels.put("emg", decoder(data)))
+                session = uuid.uuid4().hex
+
+                def on_notification(_, data):
+                    observation = (
+                        rms_evaluation_observation(data, session)
+                        if evaluation else decoder(data)
+                    )
+                    channels.put("emg", observation)
+
+                await client.start_notify(
+                    characteristic_uuid, on_notification
+                )
                 while client.is_connected:
                     await asyncio.sleep(.2)
         except Exception as error:
@@ -359,7 +379,7 @@ async def run(args):
             daemon=True,
         ).start()
 
-    ble = asyncio.create_task(bluetooth(args, channels)) if (args.ble or getattr(args, "ble_rms", False)) else None
+    ble = asyncio.create_task(bluetooth(args, channels)) if (args.ble or getattr(args, "ble_rms", False) or getattr(args, "ble_rms_eval", False)) else None
     try:
         seq = 0
         preview_seq = None
@@ -396,6 +416,10 @@ if __name__ == "__main__":
     emg_input.add_argument(
         "--ble-rms", action="store_true",
         help="Enable diagnostic wireless RMS observations"
+    )
+    emg_input.add_argument(
+        "--ble-rms-eval", action="store_true",
+        help="Experimental RMS evaluation input for approved test configurations"
     )
     emg_input.add_argument(
         "--serial-port",

@@ -156,7 +156,31 @@ export default function Signals({
  <View style={{height:1,backgroundColor:'#546C5D'}}/>
  <View style={{...row,flexWrap:'wrap',justifyContent:'space-between'}}><Kicker color={soft}>{spec.muscle} · {src.emg==='sim'?'Simulated':'Bridge input'} EMG</Kicker><Status state={frame.state}/></View>
  <Timeline {...{frame,game,cal,compact,horizontal}}/>
- {mode!=='sim'&&<BenchRms frame={frame} compact={compact}/>}
+ {frame.rmsEvaluation &&
+    <View style={{
+      backgroundColor:'#192F28',
+      borderRadius:10,
+      padding:compact?7:10,
+      gap:3
+    }}>
+      <Kicker color={soft}>Experimental RMS input</Kicker>
+      <Txt size={20} weight="700" color={pale}>
+        {Number.isFinite(frame.rmsRaw)
+          ? frame.rmsRaw.toFixed(2)+' counts'
+          : 'Unavailable'}
+      </Txt>
+      <Txt size={11} color={soft}>
+        {cal?.rms
+          ? 'Measured-reference normalization'
+          : 'Awaiting two-position calibration'}
+      </Txt>
+      <Txt size={10} color={soft}>
+        Experimental / Not clinically validated
+      </Txt>
+    </View>}
+
+  {mode!=='sim'&&!frame.rmsEvaluation&&
+    <BenchRms frame={frame} compact={compact}/>}
 
  </View>;
 }

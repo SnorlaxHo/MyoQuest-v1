@@ -77,8 +77,12 @@ export default function Preparation({
     :280;
   const range=(a,b)=>Math.round(a)+'° → '+Math.round(b)+'°';
 
+  const inputsReady=step<2
+    ? s.frame.captureValid || s.frame.valid
+    : s.frame.valid;
+
   const message=s.note||
-    (!s.frame.valid
+    (!inputsReady
       ? (mode==='pose'
           ? 'Waiting for valid side-view pose'
           : 'Waiting for valid pose and EMG')+' · '+s.frame.link
@@ -319,9 +323,9 @@ export default function Preparation({
             accessibilityLiveRegion="polite"
             size={13}
             weight="600"
-            color={s.note||(!s.frame.valid&&mode!=='pose')
+            color={s.note||(!inputsReady&&mode!=='pose')
               ?'#913D24'
-              :s.frame.valid?g.dark:C.muted
+              :inputsReady?g.dark:C.muted
             }
           >
             {message}
@@ -347,7 +351,7 @@ export default function Preparation({
           <Btn
             style={{flexGrow:1}}
             onPress={action}
-            disabled={capturing||(!waiting&&!live&&!s.frame.valid)}
+            disabled={capturing||(!waiting&&!live&&!inputsReady)}
             icon={waiting?'close':step===2?'play':'compass'}
           >
             {primary}

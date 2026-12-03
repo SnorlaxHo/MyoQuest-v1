@@ -27,6 +27,7 @@ export function decode(text, previous) {
 
   const diagnostic =
     e?.source === 'sim' ||
+    e?.source === 'rms-eval' ||
     e?.source === 'bench' ||
     e?.transport === 'serial' ||
     e?.transport === 'ble';
@@ -37,7 +38,9 @@ export function decode(text, previous) {
     status: e?.status === 'disconnected' ? 'disconnected' : 'invalid',
     value: null
   };
-  if (e?.source === 'sim' || e?.source === 'bench') {
+  if (e?.source === 'sim' ||
+      e?.source === 'bench' ||
+      e?.source === 'rms-eval') {
     emg.source = e.source;
   }
 
@@ -67,7 +70,8 @@ export function decode(text, previous) {
   }
 
   if (
-    e?.source === 'bench' &&
+    (e?.source === 'bench' ||
+     e?.source === 'rms-eval') &&
     e?.transport === 'ble' &&
     e?.protocol === 'rms_v1'
   ) {
@@ -85,7 +89,7 @@ export function decode(text, previous) {
       }
     }
 
-    emg.bench_valid =
+    const rmsValid =
       e.bench_valid === true &&
       e.adc_errors === 0 &&
       nonnegativeInteger(e.packet_seq) &&
@@ -98,7 +102,21 @@ export function decode(text, previous) {
       e.rms_adc_counts >= 0 &&
       e.rms_adc_counts <= 2047.5;
 
-    if (emg.bench_valid) {
+    const evaluation = e.source === 'rms-eval';
+
+    emg.bench_valid = !evaluation && rmsValid;
+
+    emg.rms_eval_valid =
+      evaluation &&
+      rmsValid &&
+      typeof e.rms_session === 'string' &&
+      /^[0-9a-f]{32}$/.test(e.rms_session);
+
+    if (emg.rms_eval_valid) {
+      emg.rms_session = e.rms_session;
+    }
+
+    if (emg.bench_valid || emg.rms_eval_valid) {
       emg.rms_adc_counts = e.rms_adc_counts;
     }
 

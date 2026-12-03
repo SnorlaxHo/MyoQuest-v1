@@ -137,3 +137,43 @@ export function createBenchNormalizer() {
 
   return {observe, reset};
 }
+
+
+// Convert independently captured RMS observations
+// to the existing relative-activation interface.
+export function calibrateRmsRows(rest, work) {
+  const rows = [...rest, ...work];
+
+  if (!rows.length ||
+      !rows.every(row => validRms(row.rms))) {
+    throw Error('Missing RMS observations');
+  }
+
+  const session = rows[0].rmsSession;
+
+  if (typeof session !== 'string' ||
+      !session ||
+      !rows.every(row => row.rmsSession === session)) {
+    throw Error('Sensor connection changed. Recalibrate.');
+  }
+
+  const calibration = createRmsCalibration(
+    rest.map(row => row.rms),
+    work.map(row => row.rms)
+  );
+
+  const convert = row => ({
+    ...row,
+    emg: normalizeRms(row.rms, calibration)
+  });
+
+  return {
+    rest: rest.map(convert),
+    work: work.map(convert),
+    rms: {
+      ...calibration,
+      session,
+      referenceType: 'measured'
+    }
+  };
+}

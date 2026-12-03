@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { GOAL } from './catalog.js';
+import {calibrateRmsRows} from './rmsCalibration.js';
 import { neutral, advance, invalidate, profile, travel } from './engine.js';
 import { useSignals } from '../data/useSignals.js';
 import { activationIntervalMs } from './activation.js';
@@ -40,6 +41,7 @@ export function useSession({
     analysisOverflow: false,
     repetitionAnalysis: [],
     jumpAt: null,
+    playStarted: null,
     ended: false
   });
   const r = runtime.current;
@@ -51,7 +53,8 @@ export function useSession({
     control: {
       target, fault
     },
-    threshold: cal?.threshold
+    threshold: cal?.threshold,
+    rmsCalibration: cal?.rms
   });
   const q = travel(frame.ang, cal);
   function cancelCountdown() {
@@ -110,7 +113,7 @@ export function useSession({
   }
 
   function beginCapture() {
-    if (r.capture || !['rest', 'work'].includes(stage) || !frame.valid) return;
+    if (r.capture || !['rest', 'work'].includes(stage) || !(frame.captureValid || frame.valid)) return;
     setTarget(stage === 'work' ? 1 : 0);
     setNote('');
     r.capture = {
@@ -133,6 +136,7 @@ export function useSession({
   function beginStart() {
     if (!cal || !frame.valid || r.ended) return;
     r.engine = neutral();
+    r.playStarted = performance.now();
     r.clock = null;
     r.activationPrevious = null;
     clearAnalysisAttempt();
@@ -154,6 +158,12 @@ export function useSession({
       reps: r.engine.reps,
       seconds: Math.round(r.elapsed / 1000),
       threshold: cal.threshold,
+      rmsEvaluation: cal.rms ? {
+        rest: cal.rms.rest,
+        work: cal.rms.work,
+        units: 'ADC counts',
+        experimental: true
+      } : null,
       movementSeconds: Math.round(r.motion / 1000),
       invalidAttempts: r.invalid,
       meanRange: r.ranges.length ? Math.round(r.ranges.reduce((a,b) => a+b, 0) / r.ranges.length) : null,
@@ -163,6 +173,21 @@ export function useSession({
       repetitionAnalysis: r.repetitionAnalysis.slice()
     });
   }
+  useEffect(() => {
+    if (stage !== 'play' || !cal?.rms ||
+        r.playStarted === null) return;
+
+    const timer = setTimeout(
+      () => finish(),
+      Math.max(
+        0,
+        60000-(performance.now()-r.playStarted)
+      )
+    );
+
+    return () => clearTimeout(timer);
+  }, [stage, cal]);
+
   function warn(at, message, attempt) {
     setNotice({ at, message });
     if (attempt) r.invalid++;
@@ -181,7 +206,9 @@ export function useSession({
       const action = r.pending.action;
       cancelCountdown();
 
-      if (!frame.valid) {
+      if (!(action === 'capture'
+        ? frame.captureValid || frame.valid
+        : frame.valid)) {
         setNote(mode==='pose'
           ? 'Pose not ready. Check your side view or bridge connection and retry.'
           : 'Pose or EMG unavailable. Check your position and retry.');
@@ -195,7 +222,8 @@ export function useSession({
 
     const c = r.capture;
     if (c) {
-      if (!frame.valid || c.last !== null && frame.at - c.last > 350) {
+      if (!(frame.captureValid || frame.valid) ||
+          c.last !== null && frame.at - c.last > 350) {
         cancelCapture('Signal interrupted. Check your inputs and capture again.');
         return;
       }
@@ -205,7 +233,11 @@ export function useSession({
       setProgress(Math.max(.001, Math.min(1, age / 2100)));
       if (age > 1000) c.rows.push({
         ...frame.ang,
-        emg: frame.value
+          emg: frame.value,
+          ...(frame.rmsEvaluation ? {
+            rms: frame.rmsRaw,
+            rmsSession: frame.rmsSession
+          } : {})
       });
       if (age >= 2100) {
         r.capture = null;
@@ -219,7 +251,28 @@ export function useSession({
           setStage('work');
         } else {
           try {
-            setCal(profile(r.rest, c.rows, game, fraction));
+            const usesRms = [...r.rest, ...c.rows]
+              .some(row => 'rms' in row);
+
+            if (usesRms) {
+              const converted = calibrateRmsRows(
+                r.rest, c.rows
+              );
+
+              setCal({
+                ...profile(
+                  converted.rest,
+                  converted.work,
+                  game,
+                  fraction
+                ),
+                rms: converted.rms
+              });
+            } else {
+              setCal(profile(
+                r.rest, c.rows, game, fraction
+              ));
+            }
             setStage('ready');
             setTarget(0);
           } catch (e) {
@@ -229,6 +282,13 @@ export function useSession({
       }
       return;
     }
+    if (stage === 'play' && cal?.rms &&
+        r.playStarted !== null &&
+        performance.now()-r.playStarted >= 60000) {
+      finish();
+      return;
+    }
+
     if (stage !== 'play' || paused || r.ended) return;
     if (r.engine.reps === GOAL) {
       const ending = Math.min(1, (frame.at - r.jumpAt) / 550);

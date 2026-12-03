@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { clamp, MODES } from '../core/catalog.js';
 import { angles, simPose } from '../core/pose.js';
 import { connect } from './bridge.js';
-import {createBenchNormalizer} from '../core/rmsCalibration.js';
+import {createBenchNormalizer,normalizeRms} from '../core/rmsCalibration.js';
 import {
   channelObservation,
   isNewObservation,
@@ -28,6 +28,10 @@ export const emptySignal = () => ({
   benchTrace: [],
   benchConnected: false,
   benchDiagnostic: null,
+  rmsEvaluation: false,
+  rmsRaw: null,
+  rmsSession: null,
+  captureValid: false,
   window: emptyWindow(),
   link: 'Offline'
 });
@@ -37,7 +41,8 @@ export function useSignals({
   url,
   active,
   control,
-  threshold
+  threshold,
+  rmsCalibration
 }) {
   const latest = useRef({
     control,
@@ -45,14 +50,17 @@ export function useSignals({
   });
   latest.current = {
     control,
-    threshold
+    threshold,
+    rmsCalibration
   };
   const [frame, setFrame] = useState(emptySignal);
   useEffect(() => {
     if (!active) {
       setFrame(previous => ({ ...previous, state: 'paused', fresh: false, valid: false,
         benchRms: null, benchTrace: [],
-        benchConnected: false, benchDiagnostic: null }));
+        benchConnected: false, benchDiagnostic: null,
+        rmsRaw: null, rmsSession: null,
+        captureValid: false }));
       return;
     }
     let packet = null,
@@ -68,6 +76,8 @@ export function useSignals({
     let window = emptyWindow();
     let benchTrace = [];
     const benchNormalizer = createBenchNormalizer();
+    let rmsEvaluation = false;
+    let lastRmsSession = null;
     let trace = [],
       cancel = null;
     const sources = MODES[mode];
@@ -109,13 +119,52 @@ export function useSignals({
         simulated: sources.pose === 'sim'
       });
 
-      const emgTiming = channelObservation({
+      const evaluationPacket = packet?.emg;
+      const rmsCal = latest.current.rmsCalibration;
+
+      if (mode === 'full' && (
+          rmsCal ||
+          evaluationPacket?.source === 'rms-eval'
+      )) rmsEvaluation = true;
+
+      let emgTiming = channelObservation({
         packet,
         channel: 'emg',
         receivedAt: packetReceivedAt,
         now: at,
         simulated: sources.emg === 'sim'
       });
+
+      let rmsRaw = null;
+      let rmsSession = null;
+
+      if (rmsEvaluation) {
+        const e = evaluationPacket;
+
+        if (emgTiming &&
+            e?.rms_eval_valid === true &&
+            (!rmsCal ||
+             rmsCal.session === e.rms_session)) {
+
+          rmsRaw = e.rms_adc_counts;
+          rmsSession = e.rms_session;
+
+          if (lastRmsSession !== rmsSession) {
+            lastEmg = null;
+            lastPair = null;
+            smooth = null;
+            filterAt = null;
+            lastRmsSession = rmsSession;
+          }
+
+          emgTiming = {
+            ...emgTiming,
+            seq: e.packet_seq
+          };
+        } else {
+          emgTiming = null;
+        }
+      }
 
       const poseFresh =
         isNewObservation(poseTiming, lastPose);
@@ -133,8 +182,12 @@ export function useSignals({
         : null;
       const ang = angles(pose, game);
       const proxy = sources.pose === 'sim' ? q : ang ? clamp((175 - ang.main) / 75) : 0;
-      const value = sources.emg === 'sim' ? .065 + .68 * (mode === 'sim' && c.fault === 'weak' ? 0 : proxy) + .012 * Math.sin(at * .028) : packet?.emg.value;
-      const status = sources.emg === 'sim' ? 'ok' : packet?.emg.status ?? 'disconnected';
+      const value = rmsEvaluation
+        ? normalizeRms(rmsRaw, rmsCal)
+        : sources.emg === 'sim' ? .065 + .68 * (mode === 'sim' && c.fault === 'weak' ? 0 : proxy) + .012 * Math.sin(at * .028) : packet?.emg.value;
+      const status = rmsEvaluation
+        ? Number.isFinite(value) ? 'ok' : 'invalid'
+        : sources.emg === 'sim' ? 'ok' : packet?.emg.status ?? 'disconnected';
       if (!emgTiming ||
           status !== 'ok' ||
           !Number.isFinite(value)) {
@@ -148,14 +201,16 @@ export function useSignals({
         filterAt = emgTiming.tMs;
       }
 
-      const valid = !!(
-        ang &&
-        smooth !== null &&
-        poseTiming &&
-        emgTiming
+      const captureValid = !!(
+        ang && poseTiming && emgTiming &&
+        (rmsEvaluation
+          ? Number.isFinite(rmsRaw)
+          : smooth !== null)
       );
 
-      const fresh = valid &&
+      const valid = captureValid && smooth !== null;
+
+      const fresh = captureValid &&
         isNewPair(poseTiming, emgTiming, lastPair);
 
       if (fresh) {
@@ -211,6 +266,10 @@ export function useSignals({
         benchTrace,
         benchConnected,
         benchDiagnostic,
+        rmsEvaluation,
+        rmsRaw,
+        rmsSession,
+        captureValid,
         trace,
         link
       });
