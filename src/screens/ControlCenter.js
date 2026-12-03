@@ -8,6 +8,7 @@ import {Txt,Btn,Brand,row} from '../ui/Kit';
 import LivePreview from '../ui/LivePreview';
 import {connect} from '../data/bridge';
 import {GAMES,MODES,GOAL} from '../core/catalog';
+import {angles} from '../core/pose.js';
 
 const URL='ws://127.0.0.1:8765';
 
@@ -213,7 +214,10 @@ function useAcquisition(){
     packet:null,
     poseRate:null,
     emgRate:null,
-    benchFresh:false
+    benchFresh:false,
+    poseFresh:false,
+    poseHistory:[],
+    rmsHistory:[]
   });
 
   useEffect(()=>{
@@ -221,6 +225,16 @@ function useAcquisition(){
     let latest=null;
     let link='Connecting';
     let received=0;
+    let poseHistory=[];
+    let rmsHistory=[];
+    let lastPoseSeq=null;
+    let lastRmsSeq=null;
+
+    function append(rows,value,at){
+      return [...rows,value]
+        .filter(item=>at-item.at<=10000)
+        .slice(-240);
+    }
 
     const channels={
       pose:{seq:null,rows:[]},
@@ -274,12 +288,51 @@ function useAcquisition(){
 
       if(!packet){
         latest=null;
+        poseHistory=[];
+        rmsHistory=[];
+        lastPoseSeq=null;
+        lastRmsSeq=null;
         reset();
         return;
       }
 
       received=now();
       latest=packet;
+
+      const pt=packet.timing?.pose;
+      const et=packet.timing?.emg;
+
+      if(!pt||pt.seq!==lastPoseSeq){
+        const robo=pt&&pt.age_ms<=300
+          ?angles(packet.pose,'robo'):null;
+        const frog=pt&&pt.age_ms<=300
+          ?angles(packet.pose,'frog'):null;
+
+        poseHistory=append(poseHistory,{
+          at:received,
+          robo:robo?.main??null,
+          knee:frog?.main??null,
+          hip:frog?.hip??null
+        },received);
+
+        lastPoseSeq=pt?.seq??null;
+      }
+
+      if(!et||et.seq!==lastRmsSeq){
+        const e=packet.emg;
+
+        const good=et&&et.age_ms<=300
+          &&e?.protocol==='rms_v1'
+          &&e?.bench_valid===true
+          &&Number.isFinite(e.rms_adc_counts);
+
+        rmsHistory=append(rmsHistory,{
+          at:received,
+          rms:good?e.rms_adc_counts:null
+        },received);
+
+        lastRmsSeq=et?.seq??null;
+      }
 
       track('pose',packet.timing?.pose,received);
 
@@ -296,6 +349,16 @@ function useAcquisition(){
       setState({
         link:packet?'Connected':link==='Connected'?'Stream stale':link,
         packet,
+        poseHistory:poseHistory.filter(
+          x=>at-x.at<=10000
+        ),
+        rmsHistory:rmsHistory.filter(
+          x=>at-x.at<=10000
+        ),
+        poseFresh:!!(
+          packet?.timing?.pose &&
+          packet.timing.pose.age_ms+at-received<=300
+        ),
         benchFresh:!!(
           packet?.timing?.emg &&
           packet.timing.emg.age_ms + at-received <= 300
@@ -306,7 +369,7 @@ function useAcquisition(){
           ?rate('emg',at):null
       });
 
-    },250);
+    },100);
 
     return ()=>{
       clearInterval(timer);
@@ -411,7 +474,7 @@ function sessionLabel(s){
    Time-based charts: missing values produce gaps.
    ================================================== */
 
-function chartPath(rows,key,max,end){
+function chartPath(rows,key,max,end,gapMs=750){
 
   let path='';
   let previous=null;
@@ -428,7 +491,7 @@ function chartPath(rows,key,max,end){
     const x=40+560*(1-age/10000);
     const y=82-72*item[key]/max;
 
-    const next=previous!==null&&item.at-previous<=750;
+    const next=previous!==null&&item.at-previous<=gapMs;
 
     path+=(next?' L':' M')+x.toFixed(2)+' '+y.toFixed(2);
 
@@ -439,7 +502,7 @@ function chartPath(rows,key,max,end){
 }
 
 function SignalChart({
-  label,value,detail,history,series,max,threshold,height
+  label,value,detail,history,series,max,threshold,height,gapMs=750
 }){
 
   const end=now();
@@ -504,7 +567,7 @@ function SignalChart({
 
         {series.map(s=>
           <Path key={s.key}
-            d={chartPath(history,s.key,max,end)}
+            d={chartPath(history,s.key,max,end,gapMs)}
             fill="none"
             stroke={s.color}
             strokeWidth={2}
@@ -551,7 +614,7 @@ export default function ControlCenter(){
 
   const {width,height}=useWindowDimensions();
 
-  const wide=width>=950 && height>=640;
+  const wide=width>=950 && height>=720;
   const Layout=wide?View:ScrollView;
   const [bodyHeight,setBodyHeight]=useState(0);
 
@@ -614,8 +677,40 @@ export default function ControlCenter(){
 
   const current=s?.page==='session';
 
-  const jointValue=current&&s.valid
-    ?display(s.main,0,'°'):'—';
+  const livePose=mode?.pose==='live';
+  const simulatedEmg=mode?.emg==='sim';
+
+  const liveAngles=current&&livePose
+    &&acquisition.poseFresh
+    ?angles(packet?.pose,game):null;
+
+  const jointValue=current
+    ?livePose
+      ?display(liveAngles?.main,0,'°')
+      :s.valid?display(s.main,0,'°'):'—'
+    :'—';
+
+  const jointHistory=livePose
+    ?(acquisition.poseHistory??[]).map(x=>({
+      at:x.at,
+      main:game==='frog'?x.knee:x.robo,
+      hip:game==='frog'?x.hip:null
+    }))
+    :monitor.history;
+
+  const rmsValue=acquisition.benchFresh
+    &&emg?.protocol==='rms_v1'
+    &&emg?.bench_valid===true
+    ?emg.rms_adc_counts:null;
+
+  const rmsMax=Math.max(10,Math.ceil(
+    Math.max(
+      0,
+      ...(acquisition.rmsHistory??[])
+        .map(x=>x.rms)
+        .filter(Number.isFinite)
+    )/10
+  )*10);
 
   const emgValue=current&&s.valid
     ?display(s.emg,3,' a.u.'):'—';
@@ -869,23 +964,28 @@ export default function ControlCenter(){
         </Card>
 
         <SignalChart
-          label="JOINT KINEMATICS"
+          label={livePose
+            ?'LIVE JOINT KINEMATICS'
+            :'JOINT KINEMATICS'}
           value={jointValue}
           detail={
             (spec?.joint||'Joint angle')+' · 2D angle (°)'
             +(game==='frog'
-              ?' · Hip '+display(s?.hip,0,'°')+' · dashed'
+              ?' · Hip '+display(livePose?liveAngles?.hip:s?.hip,0,'°')+' · dashed'
               :'')
           }
-          history={monitor.history}
+          history={current?jointHistory:[]}
+          gapMs={livePose?300:750}
           series={jointSeries}
           max={180}
           height={chartHeight}
         />
 
         <SignalChart
-          label="MUSCLE ACTIVATION"
-          value={emgValue}
+          label={simulatedEmg
+            ?'SIMULATED MUSCLE ACTIVATION'
+            :'MUSCLE ACTIVATION / UNVERIFIED'}
+          value={simulatedEmg?emgValue:'—'}
           detail={
             (spec?.muscle||'EMG')+' · '
             +(mode?.emg==='sim'
@@ -897,10 +997,21 @@ export default function ControlCenter(){
               ?' · Threshold '+display(s.threshold,3)
               :'')
           }
-          history={monitor.history}
-          series={[{key:'emg',color:C.lime}]}
-          threshold={s?.threshold}
+          history={simulatedEmg?monitor.history:[]}
+          series={[{key:'emg',color:C.mint}]}
+          threshold={simulatedEmg?s?.threshold:null}
           max={1}
+          height={chartHeight}
+        />
+
+        <SignalChart
+          label="WIRELESS RMS / BENCH"
+          value={display(rmsValue,2,' counts')}
+          detail="Physical input / Diagnostic only / Not scored"
+          history={acquisition.rmsHistory??[]}
+          series={[{key:'rms',color:C.lime}]}
+          max={rmsMax}
+          gapMs={300}
           height={chartHeight}
         />
 

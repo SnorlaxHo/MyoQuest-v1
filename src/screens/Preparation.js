@@ -56,13 +56,25 @@ export default function Preparation({
     else s.capture();
   }
 
-  const cameraWidth=Math.min(
-    340,
-    Math.floor((width-80)*.36),
-    Math.max(200,Math.floor((availableHeight-140)*.75))
+  const threeColumns=wide&&width>=900;
+  const compactPrep=wide&&availableHeight<620;
+
+  const signalWidth=Math.min(
+    255,Math.max(210,Math.floor(width*.23))
   );
 
-  const cameraSize=wide?cameraWidth-20:280;
+  const cameraWidth=Math.min(
+    threeColumns?280:340,
+    Math.floor((width-80)*(threeColumns?.27:.36)),
+    Math.max(140,Math.floor((availableHeight-90)*.75))
+  );
+
+  const cameraSize=wide
+    ?Math.max(100,Math.min(
+      cameraWidth-20,
+      Math.floor((availableHeight-95)*.75)
+    ))
+    :280;
   const range=(a,b)=>Math.round(a)+'° → '+Math.round(b)+'°';
 
   const message=s.note||
@@ -91,6 +103,16 @@ export default function Preparation({
     : capturing
       ? Math.round(s.progress*100)+'%'
       : live?'5s':'—';
+
+  const signalPanel=<Signals
+    frame={s.frame}
+    {...{game,mode}}
+    cal={s.cal}
+    compact={wide}
+    horizontal={wide&&!threeColumns}
+    showSkeleton={false}
+    style={threeColumns?{flex:1}:undefined}
+  />;
 
   return <View
     testID="preparation-dashboard"
@@ -123,7 +145,7 @@ export default function Preparation({
           <Kicker color="#DBE9C8">Exercise guide</Kicker>
 
           <View style={{
-            height:wide?190:132,
+            height:wide?(compactPrep?130:170):132,
             borderRadius:9,
             overflow:'hidden',
             backgroundColor:game==='robo'?'#ECC394':'#C2D7B9'
@@ -154,8 +176,10 @@ export default function Preparation({
 
       <View style={{
         ...panel,
-        padding:14,
-        gap:8
+        padding:compactPrep?10:14,
+        gap:compactPrep?5:8,
+        flex:threeColumns?1:undefined,
+        justifyContent:threeColumns?'space-between':undefined
       }}>
 
         <View style={{...row,gap:8}}>
@@ -174,7 +198,7 @@ export default function Preparation({
           )}
         </View>
 
-        <Txt weight="800" size={23}>
+        <Txt weight="800" size={compactPrep?20:23}>
           {[
             'Capture your starting position',
             'Capture comfortable movement',
@@ -215,7 +239,7 @@ export default function Preparation({
 
         <View style={{
           ...row,
-          minHeight:62,
+          minHeight:compactPrep?52:62,
           padding:7,
           gap:11,
           borderRadius:10,
@@ -288,7 +312,7 @@ export default function Preparation({
         </Txt>
 
         <View style={{
-          minHeight:30,
+          minHeight:compactPrep?20:30,
           justifyContent:'center'
         }}>
           <Txt
@@ -342,16 +366,15 @@ export default function Preparation({
 
       </View>
 
-      <Signals
-        frame={s.frame}
-        {...{game,mode}}
-        cal={s.cal}
-        compact={wide}
-        horizontal={wide}
-        showSkeleton={false}
-      />
+      {!threeColumns&&signalPanel}
 
     </View>
+
+    {threeColumns&&
+      <View style={{width:signalWidth,flexShrink:0}}>
+        {signalPanel}
+      </View>
+    }
 
   </View>;
 }

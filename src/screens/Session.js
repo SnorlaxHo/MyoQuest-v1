@@ -30,7 +30,7 @@ export function GameField({s,game,mode,wide,height,expanded,setExpanded}){
  {(!s.paused&&s.notice||blocked||s.leap<1)&&<View pointerEvents="none" style={{position:'absolute',left:'4%',right:'4%',bottom:wide?69:42,alignItems:'center'}}>
  <View style={{paddingVertical:7,paddingHorizontal:14,maxWidth:'98%',borderRadius:10,backgroundColor:s.paused?'#F4F1E4':s.notice||!s.frame.valid?'#FFE0AD':'#E3EBAF'}}>
  <Txt accessibilityLiveRegion="polite" size={wide?21:15} weight="700">{s.paused?'Resume at your starting position':s.notice?'!  '+s.notice.message:!s.frame.valid?s.frame.link+' · check pose and EMG':'+100  ·  '+g.done}</Txt></View></View>}
- </View>{side&&<View style={{width:285,flexShrink:0}}>
+ </View>{side&&<View style={{width:285,flexShrink:0,height,minHeight:0}}>
       <Signals frame={s.frame} {...{game,mode}}
         cal={s.cal} compact
         style={{flex:1,justifyContent:'space-between'}}/>
@@ -46,6 +46,8 @@ export default function Session({
  const wide=width>=780&&usableHeight>=460;
  const [expanded,setExpanded]=useState(true),[tools,showTools]=useState(false),[feedback,setFeedback]=useState(false),[confirm,setConfirm]=useState(false);
  const resumeAfter=useRef(false),lastRep=useRef(0);
+ const [headerHeight,setHeaderHeight]=useState(60);
+ const [footerHeight,setFooterHeight]=useState(46);
 
  useEffect(()=>{
    if(sessionSnapshot){
@@ -72,19 +74,25 @@ export default function Session({
  function requestEnd(){resumeAfter.current=!s.paused;s.pause();setConfirm(true);}
  function cancelEnd(){setConfirm(false);if(resumeAfter.current)s.resume();}
  const fieldHeight=wide
-   ? Math.max(320,Math.min(
-       usableHeight-130,
-       Math.max(360,Math.round(
-         (Math.min(1288,width-68)-(expanded?295:0))*.65
-       ))
-     ))
-   : Math.min(400,Math.max(215,(width-34)*.55));
+   ?Math.max(250,Math.floor(
+      usableHeight-headerHeight-footerHeight-24
+      -(tools&&mode==='sim'?65:0)
+    ))
+   :Math.min(400,Math.max(215,(width-34)*.55));
  return <View style={{gap:10}}>
- <View style={{...row,justifyContent:'space-between',flexWrap:'wrap'}}>
+ <View
+   onLayout={e=>setHeaderHeight(
+     e.nativeEvent.layout.height
+   )}
+   style={{...row,justifyContent:'space-between',flexWrap:'wrap'}}>
  <View style={{gap:1}}><Kicker color={g.dark}>{g.place}   /   {play?'In session':'Preparation'}</Kicker><Heading small>{g.name}</Heading></View>
  {play?<Btn variant="light" disabled={s.state.reps===GOAL} onPress={s.paused?s.resume:s.pause} icon={s.paused?'play':'pause'}>{s.paused?'Resume':'Pause'}</Btn>:<Btn variant="light" onPress={onBack} icon="back">Arcade</Btn>}</View>
  {play?<><GameField {...{s,game,mode,wide,expanded,setExpanded}} height={fieldHeight}/>
- <View style={{...row,flexWrap:'wrap',justifyContent:'space-between'}}>
+ <View
+   onLayout={e=>setFooterHeight(
+     e.nativeEvent.layout.height
+   )}
+   style={{...row,flexWrap:'wrap',justifyContent:'space-between'}}>
  {MODES[mode].pose==='sim'&&<Btn disabled={s.paused||!s.frame.valid||s.state.reps===GOAL||(!s.target&&s.state.phase==='reset')} icon="play" onPress={()=>s.setTarget(s.target?0:1)}>{s.target?(game==='robo'?'Extend arm':'Stand up'):(game==='robo'?'Bend arm':'Crouch frog')}</Btn>}
  <Txt size={14} color={C.muted}>Session time  {duration(s.seconds)}</Txt>
  <View style={{...row,flexWrap:'wrap'}}><Btn variant="light" onPress={()=>{if(feedback)disableFeedback();else enableFeedback();setFeedback(!feedback);}}>Cues {feedback?'on':'off'}</Btn>
@@ -94,7 +102,7 @@ export default function Session({
  {expanded&&!wide&&<Signals frame={s.frame} {...{game,mode}} cal={s.cal}/>}
  </>:<Preparation
       {...{s,game,mode,wide,url,width}}
-      availableHeight={usableHeight}
+      availableHeight={Math.max(0,usableHeight-headerHeight-12)}
       onStart={s.start}/>}
  <Modal visible={confirm} transparent animationType="fade" onRequestClose={cancelEnd}>
  <View style={{flex:1,alignItems:'center',justifyContent:'center',padding:22,backgroundColor:'rgba(20,39,34,.72)'}}>

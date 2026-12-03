@@ -20,7 +20,7 @@ function Plot({label,max,lines,threshold,compact,horizontal}){
     <Txt color={cream} size={13} weight="700">{label}</Txt>
     <Svg
       width="100%"
-      height={compact?48:54}
+      height={compact?34:54}
       viewBox="0 0 280 62"
       preserveAspectRatio="none"
     >
@@ -110,7 +110,10 @@ export default function Timeline({
     </Txt>
 
     <Txt size={12} color="#CFDCD0">
-      {timing} · Gaps show unavailable intervals. Network transit is unknown.
+      {timing}
+      {compact
+        ?' · Gaps = unavailable. Transit unknown.'
+        :' · Gaps show unavailable intervals. Network transit is unknown.'}
     </Txt>
 
   </View>;

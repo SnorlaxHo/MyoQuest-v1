@@ -101,7 +101,7 @@ export function BenchRms({frame,compact=false}) {
       <Txt size={11} color={soft}>ADC counts</Txt>
     </View>
 
-    <Svg width="100%" height={compact?35:50}
+    <Svg width="100%" height={compact?26:50}
       viewBox="0 0 240 44"
       preserveAspectRatio="none">
       {[4,16,28,40].map(y=>
@@ -139,11 +139,11 @@ export default function Signals({
  return <View testID="signal-monitor" style={[{
     borderRadius:15,
     backgroundColor:panel,
-    padding:compact?12:15,
-    gap:compact?6:7
+    padding:compact?9:15,
+    gap:compact?4:7
   },style]}>
  <View style={{...row,justifyContent:'space-between',flexWrap:'wrap'}}><Kicker color={soft}>{src.pose==='sim'?'Simulated':'Bridge input'} pose</Kicker><Txt size={16} weight="700" color={pale}>{angleSummary(frame,game)}</Txt></View>
- {showSkeleton&&<View style={{height:compact?100:155,justifyContent:'center',alignItems:'center'}}>{frame.ang?<Skeleton pose={frame.pose} game={game} cal={cal}/>:<Txt color={soft}>Awaiting side view</Txt>}</View>}
+ {showSkeleton&&<View style={{height:compact?66:155,justifyContent:'center',alignItems:'center'}}>{frame.ang?<Skeleton pose={frame.pose} game={game} cal={cal}/>:<Txt color={soft}>Awaiting side view</Txt>}</View>}
  <View style={{height:1,backgroundColor:'#546C5D'}}/>
  <View style={{...row,flexWrap:'wrap',justifyContent:'space-between'}}><Kicker color={soft}>{spec.muscle} · {src.emg==='sim'?'Simulated':'Bridge input'} EMG</Kicker><Status state={frame.state}/></View>
  <Timeline {...{frame,game,cal,compact,horizontal}}/>
